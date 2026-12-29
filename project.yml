@@ -53,6 +53,22 @@ targets:
               {"images":images,"info":{"version":1,"author":"xcode"}}))
           print("app icon [ L ] opaco 1024 +", len(images), "tamanhos ok")
           PY
+      - name: Diagnose Swift errors as annotations
+        basedOnDependencyAnalysis: false
+        script: |
+          python3 - <<'PY'
+          import subprocess, os, glob
+          sdk = subprocess.check_output(["xcrun","--sdk","iphoneos","--show-sdk-path"], text=True).strip()
+          for folder in ["Sonha", "SonhaWidget"]:
+              files = sorted(glob.glob(os.path.join(os.environ["SRCROOT"], folder, "*.swift")))
+              r = subprocess.run(["xcrun","swiftc","-typecheck","-sdk",sdk,
+                                  "-target","arm64-apple-ios17.0"] + files,
+                                 capture_output=True, text=True)
+              for line in (r.stderr + r.stdout).splitlines():
+                  if "error:" in line:
+                      print("::error::" + line.replace("%","%25")[:900], flush=True)
+              print(folder, "typecheck rc", r.returncode, flush=True)
+          PY
 
     info:
       path: Sonha/Info.plist

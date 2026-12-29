@@ -49,7 +49,7 @@ struct CreateDreamView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } } }
             .onAppear(perform: prefill)
             .onChange(of: photo) { _, item in
-                Task { imageData = try? await item?.loadTransferable(type: Data.self) }
+                Task { if let item { imageData = try? await item.loadTransferable(type: Data.self) } }
             }
         }
     }
@@ -203,8 +203,8 @@ struct SettingsView: View {
     private var toggles: some View {
         VStack(alignment: .leading, spacing: 14) {
             Eyebrow(text: "Automático")
-            Toggle("Troco das despesas para o sonho prioritário", isOn: $store.state.roundUpEnabled)
-            Toggle("Avisar quando o preço descer", isOn: $store.state.priceAlertsEnabled)
+            Toggle("Troco das despesas para o sonho prioritário", isOn: Binding(get: { store.state.roundUpEnabled }, set: { store.state.roundUpEnabled = $0 }))
+            Toggle("Avisar quando o preço descer", isOn: Binding(get: { store.state.priceAlertsEnabled }, set: { store.state.priceAlertsEnabled = $0 }))
             HStack {
                 Text("Notificações de progresso")
                 Spacer()

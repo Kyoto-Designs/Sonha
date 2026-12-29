@@ -7,3 +7,4 @@ Build run 2 cancelado na fila do runner macOS; retrigger.
 Run 4 tambem cancelado na fila (15 min); retrigger 2.
 Run 5 tambem cancelado na fila; retrigger 3.
 Run 6 tambem cancelado na fila; retrigger 4.
+Run 7 pegou runner; build falhou, diagnostico annotations.
