@@ -5,3 +5,4 @@ Backend: https://sonha-api.lembre-pan.workers.dev (/health /price /sync/:id)
 Build: XcodeGen project.yml -> IPA unsigned via GitHub Actions (workflow sonha.yml).
 Build run 2 cancelado na fila do runner macOS; retrigger.
 Run 4 tambem cancelado na fila (15 min); retrigger 2.
+Run 5 tambem cancelado na fila; retrigger 3.
