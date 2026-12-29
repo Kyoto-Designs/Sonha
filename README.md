@@ -3,3 +3,4 @@ Redesign radical: papel quente/tinta/verde-garrafa/latão, serif editorial, índ
 Funcional: sonhos c/ imagem (link/foto/monograma), preço real por link (backend Cloudflare /price + fallback direto og/JSON-LD/€), histórico+alerta queda, arredondamento, entrada mágica on-device PT/EN/DE c/ confirmação, cofrinhos, recorrentes semanais, previsão por ritmo real 28d, metas semanais/mensais+orçamento, categorias/prioridade/arquivar, estatísticas Charts, round-up troco, notificações progresso, backup JSON/CSV + sync Cloudflare (chave do utilizador), widget WidgetKit (app group group.com.kyoto.sonha — requer entitlement na assinatura; sem ele mostra placeholder).
 Backend: https://sonha-api.lembre-pan.workers.dev (/health /price /sync/:id)
 Build: XcodeGen project.yml -> IPA unsigned via GitHub Actions (workflow sonha.yml).
+Build run 2 cancelado na fila do runner macOS; retrigger.
