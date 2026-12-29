@@ -1,1 +1,35 @@
-
+name: Build Sonha IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build unsigned
+        run: >
+          xcodebuild -project Sonha.xcodeproj -scheme Sonha
+          -configuration Release -sdk iphoneos -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/Sonha.app Payload/
+          zip -qr Sonha-unsigned.ipa Payload
+          ls -lh Sonha-unsigned.ipa
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create sonha-${{ github.run_number }} Sonha-unsigned.ipa
+          --title "[ Sonha ] 2.0 unsigned IPA"
+          --notes "Unsigned IPA. Sign with KSign."
+          || gh release upload sonha-${{ github.run_number }} Sonha-unsigned.ipa --clobber
