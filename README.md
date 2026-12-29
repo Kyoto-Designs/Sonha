@@ -9,3 +9,4 @@ Run 5 tambem cancelado na fila; retrigger 3.
 Run 6 tambem cancelado na fila; retrigger 4.
 Run 7 pegou runner; build falhou, diagnostico annotations.
 Run 8 cancelado na fila; retrigger 5.
+Run 9 erro forecast main-actor corrigido.

@@ -204,7 +204,7 @@ struct IndexDream: View {
     }
 }
 
-@ViewBuilder func metaLine(_ dream: Dream, store: Store) -> some View {
+@MainActor @ViewBuilder func metaLine(_ dream: Dream, store: Store) -> some View {
     HStack(spacing: 6) {
         Text("\(Fmt.eur(dream.saved)) de \(Fmt.eur(dream.target))")
             .font(.mono(12)).foregroundStyle(Ink.ink)

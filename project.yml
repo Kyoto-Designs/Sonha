@@ -62,7 +62,7 @@ targets:
           for folder in ["Sonha", "SonhaWidget"]:
               files = sorted(glob.glob(os.path.join(os.environ["SRCROOT"], folder, "*.swift")))
               r = subprocess.run(["xcrun","swiftc","-typecheck","-sdk",sdk,
-                                  "-target","arm64-apple-ios17.0"] + files,
+                                  "-target","arm64-apple-ios17.0","-parse-as-library"] + files,
                                  capture_output=True, text=True)
               for line in (r.stderr + r.stdout).splitlines():
                   if "error:" in line:
