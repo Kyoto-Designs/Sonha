@@ -24,23 +24,23 @@ struct SonhaWidgetView: View {
     var entry: Entry
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("SONHO PRIORITÁRIO").font(.system(size: 9, weight: .semibold, design: .monospaced))
-                .kerning(1.8).foregroundStyle(Color(red: 0.69, green: 0.49, blue: 0.17))
+            Text("MY [DREAM]").font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .kerning(1.8).foregroundStyle(Color(red: 0.16, green: 0.47, blue: 1.0))
             Text(entry.name).font(.system(size: 20, weight: .semibold, design: .serif))
-                .foregroundStyle(Color(red: 0.11, green: 0.10, blue: 0.09)).lineLimit(2)
+                .foregroundStyle(Color.white).lineLimit(2)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Rectangle().fill(.black.opacity(0.15)).frame(height: 2)
-                    Rectangle().fill(Color(red: 0.14, green: 0.28, blue: 0.23))
+                    Rectangle().fill(.white.opacity(0.18)).frame(height: 2)
+                    Rectangle().fill(Color(red: 0.16, green: 0.47, blue: 1.0))
                         .frame(width: geo.size.width * CGFloat(entry.progress), height: 2)
                 }
             }.frame(height: 4)
             Text(entry.remaining.isEmpty ? "\(Int(entry.progress * 100))%"
                  : "Faltam \(entry.remaining) · \(Int(entry.progress * 100))%")
-                .font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                .font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.white.opacity(0.62))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(Color(red: 0.957, green: 0.937, blue: 0.890), for: .widget)
+        .containerBackground(Color.black, for: .widget)
     }
 }
 @main struct SonhaWidget: Widget {

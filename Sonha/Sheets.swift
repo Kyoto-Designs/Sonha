@@ -1,296 +1,410 @@
 import SwiftUI
 import PhotosUI
 
-struct CreateDreamView: View {
+// Criar / editar sonho — link busca foto+preço reais, tudo corrigível à mão.
+struct DreamFormView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
-    var editing: Dream? = nil
+    var existing: Dream? = nil
+
     @State private var name = ""
     @State private var priceText = ""
+    @State private var savedText = ""
     @State private var link = ""
     @State private var imageURL = ""
     @State private var imageData: Data? = nil
     @State private var category: DreamCategory = .outro
-    @State private var weeklyText = ""
     @State private var rounding: Rounding = .none
+    @State private var weeklyText = ""
     @State private var fetching = false
-    @State private var fetchNote = ""
+    @State private var fetchNote: String? = nil
     @State private var photo: PhotosPickerItem? = nil
+    @State private var loaded = false
 
-    var price: Double { MagicParser.number(priceText) ?? 0 }
+    private var price: Double { Double(priceText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && price > 0 }
+
     var body: some View {
-        NavigationStack {
+        ZStack {
+            Ink.bg.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    Eyebrow(text: editing == nil ? "Novo sonho" : "Editar sonho")
-                    Text(editing == nil ? "O que queres\nconquistar?" : name)
-                        .font(.serif(34, .semibold)).foregroundStyle(Ink.ink)
-                    field("Nome", "iPad Air, viagem a Tóquio…", $name)
-                    linkBox
-                    field("Preço €", "899,99", $priceText, keyboard: .decimalPad)
-                    if price > 0, rounding != .none {
-                        Text("Meta arredondada: \(Fmt.eur(rounding.apply(price)))")
-                            .font(.mono(12)).foregroundStyle(Ink.brass)
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(existing == nil ? "novo" : "editar").font(.hand(38)).foregroundStyle(Ink.text)
+                        Text("[").font(.system(size: 30, weight: .light)).foregroundStyle(Ink.blue)
+                        Text("sonho").font(.hand(38)).foregroundStyle(Ink.text)
+                        Text("]").font(.system(size: 30, weight: .light)).foregroundStyle(Ink.blue)
+                        Spacer()
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Ink.text)
+                                .frame(width: 38, height: 38)
+                                .background(Ink.surfaceHi, in: Circle())
+                        }
+                        .accessibilityLabel("Fechar")
                     }
-                    categoryPicker
-                    field("Guardar por semana € (opcional)", "20", $weeklyText, keyboard: .decimalPad)
-                    roundingPicker
-                    photoPicker
-                    Button { save() } label: {
-                        Text(editing == nil ? "Guardar sonho" : "Guardar alterações")
-                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.paper)
-                            .frame(maxWidth: .infinity).padding(.vertical, 15)
-                            .background(name.isEmpty || price <= 0 ? Ink.faint : Ink.forest, in: Capsule())
-                    }.disabled(name.isEmpty || price <= 0)
-                    Spacer(minLength: 30)
-                }.padding(22)
-            }
-            .background(Ink.paper)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } } }
-            .onAppear(perform: prefill)
-            .onChange(of: photo) { _, item in
-                Task { if let item { imageData = try? await item.loadTransferable(type: Data.self) } }
-            }
-        }
-    }
 
-    private func field(_ label: String, _ hint: String, _ binding: Binding<String>,
-                       keyboard: UIKeyboardType = .default) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: label)
-            TextField(hint, text: binding).font(.serif(20)).foregroundStyle(Ink.ink)
-                .keyboardType(keyboard).padding(.vertical, 8)
-                .overlay(alignment: .bottom) { Rectangle().fill(Ink.hair).frame(height: 1) }
-        }
-    }
-    private var linkBox: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: "Link do produto (preço real)")
-            HStack {
-                TextField("Cola o link da loja…", text: $link)
-                    .font(.system(size: 14)).autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                Button(fetching ? "A ler…" : "Ler preço") { Task { await fetch() } }
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.forest)
-                    .disabled(link.isEmpty || fetching)
-            }.padding(.vertical, 8)
-                .overlay(alignment: .bottom) { Rectangle().fill(Ink.hair).frame(height: 1) }
-            if !fetchNote.isEmpty {
-                Text(fetchNote).font(.system(size: 12)).foregroundStyle(Ink.faint)
-            }
-            if !imageURL.isEmpty, let url = URL(string: imageURL) {
-                AsyncImage(url: url) { img in img.resizable().scaledToFill() }
-                    placeholder: { Ink.paperDeep }
-                    .frame(height: 150).frame(maxWidth: .infinity).clipped()
-            }
-        }
-    }
-    private func fetch() async {
-        fetching = true; fetchNote = ""
-        do {
-            let p = try await PriceService.fetch(urlString: link)
-            if name.isEmpty, !p.title.isEmpty { name = String(p.title.prefix(60)) }
-            if !p.imageURL.isEmpty { imageURL = p.imageURL }
-            if let price = p.price {
-                priceText = String(format: "%.2f", price).replacingOccurrences(of: ".", with: ",")
-                fetchNote = "Preço lido da loja: \(Fmt.eur(price)). Confirma antes de guardar."
-            } else {
-                fetchNote = "A loja não expôs o preço — escreve-o à mão, o link fica guardado."
-            }
-        } catch {
-            fetchNote = "Não consegui ler essa página (a loja pode bloquear). Preço manual funciona igual."
-        }
-        fetching = false
-    }
-    private var categoryPicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: "Categoria")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(DreamCategory.allCases) { c in
-                        Button { category = c } label: {
-                            Label(c.rawValue, systemImage: c.symbol)
-                                .font(.system(size: 13, weight: category == c ? .semibold : .regular))
-                                .foregroundStyle(category == c ? Ink.paper : Ink.ink)
-                                .padding(.horizontal, 13).padding(.vertical, 8)
-                                .background(category == c ? Ink.forest : .clear, in: Capsule())
-                                .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+                    previewCard
+
+                    field("Link do produto (opcional)") {
+                        HStack(spacing: 10) {
+                            input("Cola o link…", text: $link, keyboard: .URL)
+                            Button { Task { await fetch() } } label: {
+                                if fetching {
+                                    ProgressView().tint(Ink.text)
+                                        .frame(width: 74, height: 48)
+                                        .background(Ink.blue, in: Capsule())
+                                } else {
+                                    Text("Buscar").font(.system(size: 15, weight: .bold))
+                                        .foregroundStyle(Ink.text)
+                                        .frame(width: 74, height: 48)
+                                        .background(Ink.blue, in: Capsule())
+                                }
+                            }
+                            .disabled(link.isEmpty || fetching)
+                            .opacity(link.isEmpty ? 0.45 : 1)
                         }
                     }
+                    if let note = fetchNote {
+                        Text(note).font(.system(size: 13)).foregroundStyle(Ink.dim)
+                    }
+
+                    field("Nome") { input("Ex.: iPad Air", text: $name) }
+                    HStack(spacing: 12) {
+                        field("Preço €") { input("0", text: $priceText, keyboard: .decimalPad, mono: true) }
+                        field("Já guardado €") { input("0", text: $savedText, keyboard: .decimalPad, mono: true) }
+                    }
+                    field("Foto") {
+                        HStack(spacing: 10) {
+                            PhotosPicker(selection: $photo, matching: .images) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "photo")
+                                    Text(imageData == nil ? "Escolher foto" : "Trocar foto")
+                                }
+                                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
+                                .padding(.horizontal, 18).padding(.vertical, 13)
+                                .background(Ink.surfaceHi, in: Capsule())
+                                .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+                            }
+                            if imageData != nil || !imageURL.isEmpty {
+                                Button("Remover") { imageData = nil; imageURL = "" }
+                                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.dim)
+                            }
+                        }
+                    }
+                    field("Categoria") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(DreamCategory.allCases) { c in
+                                    Button { category = c } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: c.symbol).font(.system(size: 12))
+                                            Text(c.rawValue).font(.system(size: 14, weight: .semibold))
+                                        }
+                                        .foregroundStyle(category == c ? Ink.text : Ink.dim)
+                                        .padding(.horizontal, 14).padding(.vertical, 10)
+                                        .background(category == c ? Ink.blue : Ink.surface, in: Capsule())
+                                        .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+                                    }
+                                    .accessibilityAddTraits(category == c ? .isSelected : [])
+                                }
+                            }
+                        }
+                    }
+                    field("Arredondar objetivo") {
+                        Menu {
+                            ForEach(Rounding.allCases) { r in
+                                Button(r.rawValue) { rounding = r }
+                            }
+                        } label: {
+                            HStack {
+                                Text(rounding.rawValue).font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Ink.text)
+                                Spacer()
+                                if price > 0 {
+                                    Text("→ \(Fmt.eur(rounding.apply(price)))")
+                                        .font(.mono(14, .semibold)).foregroundStyle(Ink.blue)
+                                }
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 12)).foregroundStyle(Ink.dim)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 14)
+                            .background(Ink.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(Ink.hair, lineWidth: 1))
+                        }
+                    }
+                    field("Meta semanal € (opcional)") {
+                        input("Ex.: 20", text: $weeklyText, keyboard: .decimalPad, mono: true)
+                    }
+
+                    Button { save() } label: {
+                        Text(existing == nil ? "Guardar sonho" : "Guardar alterações")
+                            .font(.system(size: 17, weight: .bold)).foregroundStyle(Ink.text)
+                            .frame(maxWidth: .infinity).padding(.vertical, 17)
+                            .background(valid ? Ink.blue : Ink.surfaceHi, in: Capsule())
+                    }
+                    .disabled(!valid)
+                    Spacer(minLength: 30)
+                }
+                .padding(22)
+            }
+        }
+        .preferredColorScheme(.dark)
+        .onAppear { load() }
+        .onChange(of: photo) { _, item in
+            Task {
+                if let data = try? await item?.loadTransferable(type: Data.self) {
+                    imageData = data
                 }
             }
         }
     }
-    private var roundingPicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: "Arredondamento da meta")
-            Picker("Arredondamento", selection: $rounding) {
-                ForEach(Rounding.allCases) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.menu).tint(Ink.forest)
-        }
+
+    private var previewCard: some View {
+        let draft = Dream(name: name.isEmpty ? "O teu sonho" : name, price: max(price, 1),
+                          saved: Double(savedText.replacingOccurrences(of: ",", with: ".")) ?? 0,
+                          category: category, imageURL: imageURL, imageData: imageData,
+                          rounding: rounding)
+        return DreamCard(dream: draft) {}
+            .allowsHitTesting(false)
+            .animation(.easeInOut(duration: 0.25), value: name)
     }
-    private var photoPicker: some View {
-        PhotosPicker(selection: $photo, matching: .images) {
-            Label(imageData == nil ? "Adicionar imagem" : "Imagem escolhida ✓",
-                  systemImage: "photo").font(.system(size: 14)).foregroundStyle(Ink.forest)
-        }
-    }
-    private func prefill() {
-        guard let d = editing else { return }
-        name = d.name; priceText = String(format: "%.2f", d.price)
-            .replacingOccurrences(of: ".", with: ",")
+
+    private func load() {
+        guard !loaded, let d = existing else { loaded = true; return }
+        loaded = true
+        name = d.name
+        priceText = String(format: "%.2f", d.price).replacingOccurrences(of: ".", with: ",")
+        savedText = String(format: "%.2f", d.saved).replacingOccurrences(of: ".", with: ",")
         link = d.link; imageURL = d.imageURL; imageData = d.imageData
         category = d.category; rounding = d.rounding
         weeklyText = d.weeklyGoal > 0 ? String(format: "%.0f", d.weeklyGoal) : ""
     }
+
+    private func fetch() async {
+        fetching = true; fetchNote = nil
+        defer { fetching = false }
+        do {
+            let p = try await PriceService.fetch(urlString: link.trimmingCharacters(in: .whitespaces))
+            if !p.title.isEmpty { name = String(p.title.prefix(60)) }
+            if !p.imageURL.isEmpty { imageURL = p.imageURL; imageData = nil }
+            if let v = p.price, v > 0 {
+                priceText = String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",")
+                fetchNote = "Detetámos isto — corrige nome, foto ou preço se estiver errado."
+            } else {
+                fetchNote = "A loja não mostrou o preço. Escreve-o à mão — o link fica guardado."
+            }
+        } catch {
+            fetchNote = "Não consegui ler essa página. Preenche à mão — nunca invento preços."
+        }
+    }
+
     private func save() {
-        var d = editing ?? Dream(name: name, price: price)
-        d.name = name; d.price = price; d.link = link; d.imageURL = imageURL
-        d.imageData = imageData; d.category = category; d.rounding = rounding
-        d.weeklyGoal = MagicParser.number(weeklyText) ?? 0
-        if editing == nil { store.addDream(d) } else { store.updateDream(d); store.show("Sonho atualizado") }
+        var d = existing ?? Dream(name: "", price: 0)
+        d.name = name.trimmingCharacters(in: .whitespaces)
+        d.price = price
+        d.saved = Double(savedText.replacingOccurrences(of: ",", with: ".")) ?? d.saved
+        d.link = link.trimmingCharacters(in: .whitespaces)
+        d.imageURL = imageURL; d.imageData = imageData
+        d.category = category; d.rounding = rounding
+        d.weeklyGoal = Double(weeklyText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        if existing == nil {
+            d.priority = store.activeDreams.count
+            store.addDream(d)
+        } else {
+            if d.priceHistory.last?.price != d.price {
+                d.priceHistory.append(PricePoint(date: Date(), price: d.price))
+            }
+            store.updateDream(d)
+            store.show("Sonho atualizado — \(d.name)")
+        }
         dismiss()
     }
+
+    @ViewBuilder private func field<Content: View>(_ label: String,
+                                                   @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label.uppercased()).font(.mono(10, .semibold)).kerning(1.8).foregroundStyle(Ink.faint)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func input(_ placeholder: String, text: Binding<String>,
+                       keyboard: UIKeyboardType = .default, mono: Bool = false) -> some View {
+        TextField(placeholder, text: text)
+            .keyboardType(keyboard)
+            .autocorrectionDisabled(keyboard == .URL)
+            .textInputAutocapitalization(keyboard == .URL ? .never : .sentences)
+            .font(mono ? .mono(16) : .system(size: 16))
+            .foregroundStyle(Ink.text)
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .background(Ink.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Ink.hair, lineWidth: 1))
+    }
+}
+
+struct CreateDreamView: View { var body: some View { DreamFormView() } }
+struct EditDreamView: View {
+    var dream: Dream
+    var body: some View { DreamFormView(existing: dream) }
 }
 
 // MARK: - Ajustes
 
 struct SettingsView: View {
     @EnvironmentObject var store: Store
-    @State private var budgetText = ""
-    @State private var weeklyText = ""
-    @State private var importText = ""
     @State private var syncing = false
-    @State private var syncNote = ""
+    @State private var importText = ""
+    @State private var showImport = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                Eyebrow(text: "Ajustes").padding(.top, 18)
-                Text("O teu ritmo,\nas tuas regras.").font(.serif(34, .semibold)).foregroundStyle(Ink.ink)
-                moneyField("Orçamento mensal €", $budgetText) {
-                    store.state.monthlyBudget = MagicParser.number(budgetText) ?? 0
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("[").font(.system(size: 30, weight: .light)).foregroundStyle(Ink.blue)
+                    Text("ajustes").font(.hand(40)).foregroundStyle(Ink.text)
+                    Text("]").font(.system(size: 30, weight: .light)).foregroundStyle(Ink.blue)
                 }
-                moneyField("Meta semanal de poupança €", $weeklyText) {
-                    store.state.weeklyGoal = MagicParser.number(weeklyText) ?? 0
+
+                section("Avisos") {
+                    toggleRow("Notificações de progresso", "25%, 50%, 75%, conquistado",
+                              isOn: Binding(get: { store.state.notificationsEnabled },
+                                            set: { on in
+                                                if on { store.requestNotifications() }
+                                                else { store.state.notificationsEnabled = false }
+                                            }))
+                    toggleRow("Alerta de queda de preço", "Quando um link ficar mais barato",
+                              isOn: $store.state.priceAlertsEnabled)
                 }
-                toggles
-                recurringList
-                syncBox
-                backupBox
-                about
+
+                section("Sincronização Cloudflare") {
+                    Text(store.state.syncID.isEmpty
+                         ? "Backup dos sonhos na nuvem, protegido pela tua chave."
+                         : "Ligado · \(store.state.syncID)\(store.state.lastSync.map { " · " + Fmt.date($0) } ?? "")")
+                        .font(.system(size: 14)).foregroundStyle(Ink.dim)
+                    HStack(spacing: 10) {
+                        settingsButton(syncing ? "A sincronizar…" : "Enviar backup", icon: "icloud.and.arrow.up") {
+                            Task { await push() }
+                        }
+                        settingsButton("Restaurar", icon: "icloud.and.arrow.down") {
+                            Task { await pull() }
+                        }
+                    }
+                    if store.state.syncID.isEmpty {
+                        settingsButton("Criar chave de sincronização", icon: "key") {
+                            store.state.syncID = "sonha-" + String(UUID().uuidString.prefix(8)).lowercased()
+                            store.state.syncKey = UUID().uuidString + UUID().uuidString
+                            store.show("Chave criada — guarda-a no backup")
+                        }
+                    }
+                }
+
+                section("Dados") {
+                    ShareLink(item: store.exportJSON()) {
+                        settingsLabel("Exportar backup", icon: "square.and.arrow.up")
+                    }
+                    settingsButton("Importar backup", icon: "square.and.arrow.down") { showImport = true }
+                    ShareLink(item: store.exportCSV()) {
+                        settingsLabel("Exportar contribuições (CSV)", icon: "tablecells")
+                    }
+                }
+
+                section("Arquivados") {
+                    let archived = store.state.dreams.filter { $0.archived }
+                    if archived.isEmpty {
+                        Text("Nenhum sonho arquivado.").font(.system(size: 14)).foregroundStyle(Ink.dim)
+                    } else {
+                        ForEach(archived) { d in
+                            HStack {
+                                Text(d.name).font(.system(size: 15)).foregroundStyle(Ink.text).lineLimit(1)
+                                Spacer()
+                                Button("Restaurar") {
+                                    var x = d; x.archived = false; store.updateDream(x)
+                                }
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.blue)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Make your dreams tangible.")
+                        .font(.system(size: 16, weight: .semibold, design: .serif).italic())
+                        .foregroundStyle(Ink.text)
+                    Text("[ Sonha ] 3.0 · preto, branco e azul · só sonhos 🖤")
+                        .font(.mono(12)).foregroundStyle(Ink.faint)
+                }
                 Spacer(minLength: 120)
-            }.padding(.horizontal, 22)
+            }
+            .padding(.horizontal, 22).padding(.top, 18)
         }
-        .onAppear {
-            budgetText = store.state.monthlyBudget > 0 ? String(format: "%.0f", store.state.monthlyBudget) : ""
-            weeklyText = store.state.weeklyGoal > 0 ? String(format: "%.0f", store.state.weeklyGoal) : ""
+        .alert("Importar backup", isPresented: $showImport) {
+            TextField("Cola o backup…", text: $importText)
+            Button("Cancelar", role: .cancel) {}
+            Button("Importar") {
+                if !store.importJSON(importText) { store.show("Backup inválido") }
+                importText = ""
+            }
         }
     }
 
-    private func moneyField(_ label: String, _ binding: Binding<String>,
-                            commit: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: label)
-            HStack {
-                TextField("0", text: binding).font(.serif(20)).keyboardType(.decimalPad)
-                Button("Guardar", action: commit).foregroundStyle(Ink.forest)
-                    .font(.system(size: 14, weight: .semibold))
-            }.padding(.vertical, 8)
-                .overlay(alignment: .bottom) { Rectangle().fill(Ink.hair).frame(height: 1) }
-        }
-    }
-    private var toggles: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Eyebrow(text: "Automático")
-            Toggle("Troco das despesas para o sonho prioritário", isOn: Binding(get: { store.state.roundUpEnabled }, set: { store.state.roundUpEnabled = $0 }))
-            Toggle("Avisar quando o preço descer", isOn: Binding(get: { store.state.priceAlertsEnabled }, set: { store.state.priceAlertsEnabled = $0 }))
-            HStack {
-                Text("Notificações de progresso")
-                Spacer()
-                Button(store.state.notificationsEnabled ? "Ativas ✓" : "Ativar") {
-                    store.requestNotifications()
-                }.foregroundStyle(Ink.forest).font(.system(size: 14, weight: .semibold))
-            }
-        }.font(.system(size: 15)).foregroundStyle(Ink.ink).tint(Ink.forest)
-    }
-    private var recurringList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Eyebrow(text: "Contribuições recorrentes")
-            if store.state.recurring.isEmpty {
-                Text("Diz na Entrada mágica: “Quero economizar 20 euros por semana.”")
-                    .font(.serif(15)).foregroundStyle(Ink.faint)
-            }
-            ForEach(store.state.recurring) { r in
-                HStack {
-                    Text("\(Fmt.eur(r.amount)) / \(r.everyDays) dias → \(store.dream(r.dreamID)?.name ?? "sonho")")
-                        .font(.system(size: 14)).foregroundStyle(Ink.ink)
-                    Spacer()
-                    Button("Parar", role: .destructive) {
-                        store.state.recurring.removeAll { $0.id == r.id }
-                    }.font(.system(size: 13))
-                }.padding(.vertical, 6)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Ink.hair).frame(height: 1) }
-            }
-        }
-    }
-    private var syncBox: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: "Sync Cloudflare")
-            Text(store.state.syncID.isEmpty
-                 ? "Cria a tua chave de sync: o backup fica no servidor, só tu tens a chave."
-                 : "ID \(store.state.syncID.prefix(8))… · \(store.state.lastSync.map { "último sync " + Fmt.date($0) } ?? "nunca sincronizado")")
-                .font(.system(size: 13)).foregroundStyle(Ink.faint)
-            HStack(spacing: 18) {
-                if store.state.syncID.isEmpty {
-                    Button("Criar chave") {
-                        store.state.syncID = UUID().uuidString.lowercased()
-                        store.state.syncKey = UUID().uuidString + UUID().uuidString
-                        syncNote = "Guarda a chave do backup exportado — sem ela não há restauro."
-                    }
-                } else {
-                    Button(syncing ? "A sincronizar…" : "Enviar agora") { Task { await push() } }
-                        .disabled(syncing)
-                    Button("Receber") { Task { await pull() } }.disabled(syncing)
-                }
-            }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.forest)
-            if !syncNote.isEmpty { Text(syncNote).font(.system(size: 12)).foregroundStyle(Ink.faint) }
-        }
-    }
     private func push() async {
-        syncing = true
-        do { try await SyncService.push(state: store.state)
-             store.state.lastSync = Date(); syncNote = "Backup enviado ✓" }
-        catch { syncNote = "Sync falhou — verifica a ligação e tenta outra vez." }
-        syncing = false
+        guard !store.state.syncID.isEmpty else { store.show("Cria primeiro a chave"); return }
+        syncing = true; defer { syncing = false }
+        do {
+            try await SyncService.push(state: store.state)
+            store.state.lastSync = Date()
+            store.show("Backup na nuvem ✓")
+        } catch { store.show("Sync falhou — tenta outra vez") }
     }
     private func pull() async {
-        syncing = true
-        do { let s = try await SyncService.pull(id: store.state.syncID, key: store.state.syncKey)
-             store.state = s; syncNote = "Estado recebido ✓" }
-        catch { syncNote = "Nada recebido — ID/chave ou servidor." }
-        syncing = false
+        guard !store.state.syncID.isEmpty else { store.show("Cria primeiro a chave"); return }
+        syncing = true; defer { syncing = false }
+        do {
+            let remote = try await SyncService.pull(id: store.state.syncID, key: store.state.syncKey)
+            store.state = remote
+            store.show("Sonhos restaurados da nuvem ✓")
+        } catch { store.show("Nada encontrado na nuvem") }
     }
-    private var backupBox: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: "Backup manual")
-            HStack(spacing: 18) {
-                ShareLink(item: store.exportJSON()) { Text("Exportar JSON") }
-                ShareLink(item: store.exportCSV()) { Text("Exportar CSV") }
-            }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.forest)
-            TextField("Cola um backup JSON para restaurar…", text: $importText, axis: .vertical)
-                .font(.system(size: 12)).lineLimit(2...4)
-                .padding(10).overlay(Rectangle().stroke(Ink.hair, lineWidth: 1))
-            Button("Restaurar backup") {
-                syncNote = store.importJSON(importText) ? "Restaurado ✓" : "Backup inválido."
-            }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.forest)
+
+    @ViewBuilder private func section<Content: View>(_ title: String,
+                                                      @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title.uppercased()).font(.mono(10, .semibold)).kerning(1.8).foregroundStyle(Ink.faint)
+            content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(Ink.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Ink.hair, lineWidth: 1))
     }
-    private var about: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: "Sonha 2.0")
-            Text("Preços são lidos das lojas em tempo real — nunca inventados. A entrada mágica interpreta no teu iPhone, sem enviar o texto para lado nenhum.")
-                .font(.system(size: 13)).foregroundStyle(Ink.faint)
+
+    private func toggleRow(_ title: String, _ subtitle: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
+                Text(subtitle).font(.system(size: 13)).foregroundStyle(Ink.dim)
+            }
+            Spacer()
+            Toggle("", isOn: isOn).labelsHidden().tint(Ink.blue)
         }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func settingsLabel(_ title: String, icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(Ink.blue)
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
+            Spacer()
+            Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Ink.faint)
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func settingsButton(_ title: String, icon: String, act: @escaping () -> Void) -> some View {
+        Button(action: act) { settingsLabel(title, icon: icon) }
     }
 }

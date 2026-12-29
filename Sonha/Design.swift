@@ -1,70 +1,82 @@
 import SwiftUI
 
-// Identidade nova: "atlas editorial" — papel quente, tinta, verde-garrafa e latão.
-// Nada de dashboard, nada de cards gigantes, nada de rosa/navy.
+// [ Sonha ] 3.0 — preto puro, branco, azul elétrico. Só sonhos.
+// Cada animação tem significado: entrada, progresso, conquista. Nada de espetáculo vazio.
 enum Ink {
-    static let paper = Color(red: 0.957, green: 0.937, blue: 0.890)   // #F4EFE3
-    static let paperDeep = Color(red: 0.918, green: 0.890, blue: 0.827)
-    static let ink = Color(red: 0.110, green: 0.102, blue: 0.086)     // #1C1A16
-    static let faint = Color(red: 0.110, green: 0.102, blue: 0.086).opacity(0.55)
-    static let hair = Color(red: 0.110, green: 0.102, blue: 0.086).opacity(0.16)
-    static let forest = Color(red: 0.137, green: 0.282, blue: 0.227)  // #23483A
-    static let brass = Color(red: 0.690, green: 0.490, blue: 0.169)   // #B07D2B
-    static let clay = Color(red: 0.769, green: 0.314, blue: 0.180)    // despesa
+    static let bg = Color.black
+    static let surface = Color.white.opacity(0.055)
+    static let surfaceHi = Color.white.opacity(0.10)
+    static let text = Color.white
+    static let dim = Color.white.opacity(0.62)
+    static let faint = Color.white.opacity(0.38)
+    static let hair = Color.white.opacity(0.16)
+    static let blue = Color(red: 0.16, green: 0.47, blue: 1.0)      // #2979FF
+    static let blueSoft = Color(red: 0.16, green: 0.47, blue: 1.0).opacity(0.16)
 }
 
 extension Font {
-    static func serif(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .serif)
-    }
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
     }
-}
-
-struct Eyebrow: View {
-    var text: String
-    var body: some View {
-        Text(text.uppercased()).font(.mono(10, .semibold)).kerning(2.2)
-            .foregroundStyle(Ink.brass)
+    /// Título manuscrito do esboço do Pan (fonte do sistema, com fallback serif).
+    static func hand(_ size: CGFloat) -> Font {
+        .custom("SnellRoundhand-Bold", size: size, relativeTo: .largeTitle)
     }
 }
 
-/// Progresso como régua editorial: linha fina, marcas, ponto de latão.
-struct RulerProgress: View {
+/// Número que conta até ao valor — usado no total e nas percentagens.
+struct CountUp: View, Animatable {
+    var value: Double
+    var format: (Double) -> String
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+    var body: some View { Text(format(value)) }
+}
+
+/// Linha de pontinhos do esboço: Total ........ 30€
+struct DottedLeader: View {
+    var body: some View {
+        GeometryReader { geo in
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: geo.size.height - 4))
+                p.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height - 4))
+            }
+            .stroke(Ink.faint, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 9]))
+        }
+        .frame(height: 14)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Progresso: linha fina branca, preenchimento azul com brilho discreto.
+struct DreamProgress: View {
     var progress: Double
+    var height: CGFloat = 3
     @State private var shown: Double = 0
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Rectangle().fill(Ink.hair).frame(height: 1)
-                ForEach(0...10, id: \.self) { i in
-                    Rectangle().fill(Ink.hair)
-                        .frame(width: 1, height: i % 5 == 0 ? 7 : 4)
-                        .offset(x: geo.size.width * CGFloat(i) / 10, y: 0)
-                }
-                Rectangle().fill(Ink.forest)
-                    .frame(width: geo.size.width * CGFloat(shown), height: 2)
-                Circle().fill(Ink.brass)
-                    .frame(width: 9, height: 9)
-                    .overlay(Circle().stroke(Ink.paper, lineWidth: 1.5))
-                    .offset(x: geo.size.width * CGFloat(shown) - 4.5)
+                Capsule().fill(Ink.hair).frame(height: height)
+                Capsule().fill(Ink.blue)
+                    .frame(width: max(height, geo.size.width * CGFloat(shown)), height: height)
+                    .shadow(color: Ink.blue.opacity(0.55), radius: 5)
             }
         }
-        .frame(height: 12)
-        .onAppear { withAnimation(.spring(response: 0.9, dampingFraction: 0.85)) { shown = progress } }
+        .frame(height: height)
+        .onAppear { withAnimation(.spring(response: 0.9, dampingFraction: 0.88)) { shown = progress } }
         .onChange(of: progress) { _, v in
-            withAnimation(.spring(response: 0.7, dampingFraction: 0.85)) { shown = v }
+            withAnimation(.spring(response: 0.7, dampingFraction: 0.88)) { shown = v }
         }
         .accessibilityElement()
         .accessibilityLabel("Progresso \(Int(progress * 100)) por cento")
     }
 }
 
-/// Imagem editorial do sonho (produto real ou monograma serif).
+/// Imagem do sonho: foto real do produto ou monograma branco sobre preto.
 struct DreamImage: View {
     var dream: Dream
-    var height: CGFloat
     var body: some View {
         Group {
             if let data = dream.imageData, let ui = UIImage(data: data) {
@@ -76,25 +88,36 @@ struct DreamImage: View {
                 }
             } else { monogram }
         }
-        .frame(height: height)
-        .frame(maxWidth: .infinity)
-        .clipped()
-        .overlay(Rectangle().stroke(Ink.hair, lineWidth: 1))
     }
     private var monogram: some View {
         ZStack {
-            Ink.paperDeep
+            LinearGradient(colors: [Color(white: 0.13), Color(white: 0.05)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(String(dream.name.prefix(1)).uppercased())
-                .font(.serif(height * 0.55)).foregroundStyle(Ink.forest.opacity(0.8))
+                .font(.system(size: 44, weight: .light, design: .serif))
+                .foregroundStyle(Ink.text.opacity(0.9))
             Image(systemName: dream.category.symbol)
-                .font(.system(size: 13)).foregroundStyle(Ink.brass)
+                .font(.system(size: 13)).foregroundStyle(Ink.blue)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(8)
+                .padding(9)
         }
     }
 }
 
-/// Liquid Glass só onde faz sentido: controlos flutuantes. Fallback material.
+/// Mensagem emocional contextual — o desejo, não a calculadora.
+func dreamWhisper(_ d: Dream) -> String {
+    if d.done { return "Yours. Finally." }
+    switch d.progress {
+    case 0.9...: return "Almost yours."
+    case 0.75...: return "So close you can picture it."
+    case 0.5...: return "Halfway to real."
+    case 0.25...: return "It's taking shape."
+    case 0.01...: return "Every euro brings it closer."
+    default: return "Imagine it yours."
+    }
+}
+
+/// Liquid Glass só nos controlos flutuantes. Fallback material escuro.
 struct FloatingGlass: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -102,7 +125,7 @@ struct FloatingGlass: ViewModifier {
         } else {
             content.background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
-                .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+                .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
         }
     }
 }
@@ -111,11 +134,39 @@ extension View { func floatingGlass() -> some View { modifier(FloatingGlass()) }
 struct ToastView: View {
     var text: String
     var body: some View {
-        Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.paper)
-            .padding(.horizontal, 18).padding(.vertical, 11)
-            .background(Ink.ink, in: Capsule())
-            .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
-            .padding(.bottom, 86)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+        HStack(spacing: 8) {
+            Circle().fill(Ink.blue).frame(width: 7, height: 7)
+            Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.text)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 11)
+        .background(Color(white: 0.12), in: Capsule())
+        .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+        .shadow(color: .black.opacity(0.6), radius: 16, y: 8)
+        .padding(.bottom, 96)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
+/// Celebração só na conquista: pontos azuis/brancos a cair uma vez.
+struct Celebration: View {
+    @State private var fall = false
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                ForEach(0..<42, id: \.self) { i in
+                    let x = geo.size.width * CGFloat((i * 37) % 100) / 100
+                    let delay = Double(i % 14) * 0.05
+                    Circle()
+                        .fill(i % 3 == 0 ? Ink.text : Ink.blue)
+                        .frame(width: i % 4 == 0 ? 7 : 4, height: i % 4 == 0 ? 7 : 4)
+                        .position(x: x, y: fall ? geo.size.height * 0.72 : -20)
+                        .opacity(fall ? 0 : 1)
+                        .animation(.easeIn(duration: 1.5).delay(delay), value: fall)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear { fall = true }
+        .accessibilityHidden(true)
     }
 }
