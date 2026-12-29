@@ -1,6 +1,6 @@
-# [ Sonha ] 3.0
+# [ Sonha ] 3.1
 
-Só sonhos. Preto puro, branco, azul elétrico #2979FF.
-my [dreams] · Dream Preview imersivo · Almost yours.
-Link com preço/foto reais (Cloudflare sonha-api), tudo corrigível à mão.
-Sem entrada de gastos. Sync/backup Cloudflare. Widget preto/azul.
+Refinamento 8.8: home com transição imagem→conteúdo e próximo marco,
+Ritmo editorial adaptativo ("You're building momentum."), Ajustes sem UUID
+à vista e sem conteúdo tapado pela navegação, Criar com foco azul,
+categorias com spring/haptic e feedback de foto. Preto/branco/azul, só sonhos.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// [ Sonha ] 3.0 — preto puro, branco, azul elétrico. Só sonhos.
+// [ Sonha ] 3.1 — preto puro, branco, azul elétrico. Só sonhos.
 // Cada animação tem significado: entrada, progresso, conquista. Nada de espetáculo vazio.
 enum Ink {
     static let bg = Color.black
@@ -10,6 +10,7 @@ enum Ink {
     static let dim = Color.white.opacity(0.62)
     static let faint = Color.white.opacity(0.38)
     static let hair = Color.white.opacity(0.16)
+    static let hairSoft = Color.white.opacity(0.07)   // bordas quase invisíveis (3.1)
     static let blue = Color(red: 0.16, green: 0.47, blue: 1.0)      // #2979FF
     static let blueSoft = Color(red: 0.16, green: 0.47, blue: 1.0).opacity(0.16)
 }
@@ -59,9 +60,16 @@ struct DreamProgress: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Ink.hair).frame(height: height)
-                Capsule().fill(Ink.blue)
+                Capsule().fill(LinearGradient(colors: [Ink.blue.opacity(0.75), Ink.blue],
+                                              startPoint: .leading, endPoint: .trailing))
                     .frame(width: max(height, geo.size.width * CGFloat(shown)), height: height)
                     .shadow(color: Ink.blue.opacity(0.55), radius: 5)
+                if shown > 0.01 && shown < 0.995 {
+                    Circle().fill(Ink.text)
+                        .frame(width: height + 3, height: height + 3)
+                        .offset(x: geo.size.width * CGFloat(shown) - (height + 3) / 2)
+                        .shadow(color: Ink.blue.opacity(0.8), radius: 4)
+                }
             }
         }
         .frame(height: height)
@@ -168,5 +176,22 @@ struct Celebration: View {
         .allowsHitTesting(false)
         .onAppear { fall = true }
         .accessibilityHidden(true)
+    }
+}
+
+/// Microinteração consistente: toque encolhe de leve, com spring. Nada além disso.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.32, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
+extension View {
+    /// Largura de leitura: centra em ecrãs largos, respira nos estreitos.
+    func readableWidth() -> some View {
+        frame(maxWidth: 560).frame(maxWidth: .infinity)
     }
 }

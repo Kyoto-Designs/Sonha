@@ -40,13 +40,16 @@ struct RootView: View {
                         .background(Ink.blue, in: Circle())
                         .shadow(color: Ink.blue.opacity(0.45), radius: 14, y: 6)
                 }
+                .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Novo sonho")
             }
             .padding(.bottom, 14)
+            .sensoryFeedback(.selection, trigger: tab)
 
             if let toast = store.toast { ToastView(text: toast) }
         }
         .preferredColorScheme(.dark)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .sheet(isPresented: $creating) { CreateDreamView().environmentObject(store) }
         .fullScreenCover(item: $selected) { dream in
             DreamPreviewView(dreamID: dream.id).environmentObject(store)
@@ -132,13 +135,40 @@ struct DreamsView: View {
                         }
                     }
                     .padding(.top, 22)
+                    if store.activeDreams.count <= 2 { nextMilestone }
                 }
-                Spacer(minLength: 120)
+                Spacer(minLength: 148)
             }
             .padding(.horizontal, 22)
             .padding(.top, 18)
+            .readableWidth()
         }
         .onAppear { appeared = true }
+    }
+
+    /// Poucos sonhos: o vazio ganha intenção — o próximo marco, sem encher a tela.
+    @ViewBuilder private var nextMilestone: some View {
+        if let d = store.activeDreams.filter({ !$0.done })
+            .max(by: { $0.progress < $1.progress }) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("NEXT MILESTONE").font(.mono(10, .semibold)).kerning(1.8)
+                    .foregroundStyle(Ink.faint)
+                Text(dreamWhisper(d))
+                    .font(.system(size: 20, weight: .semibold, design: .serif).italic())
+                    .foregroundStyle(Ink.text)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(d.name).font(.system(size: 15)).foregroundStyle(Ink.dim).lineLimit(1)
+                    DottedLeader()
+                    Text("faltam \(Fmt.eur(d.remaining))")
+                        .font(.mono(14, .semibold)).foregroundStyle(Ink.blue)
+                }
+            }
+            .padding(.top, 34)
+            .opacity(appeared ? 1 : 0)
+            .animation(.easeOut(duration: 0.6).delay(0.35), value: appeared)
+            .accessibilityElement()
+            .accessibilityLabel("Próximo marco: \(d.name), faltam \(Fmt.eur(d.remaining))")
+        }
     }
 
     private var emptyState: some View {
@@ -162,8 +192,13 @@ struct DreamCard: View {
         Button(action: action) {
             HStack(spacing: 0) {
                 DreamImage(dream: dream)
-                    .frame(width: 138, height: 128)
+                    .frame(width: 134, height: 128)
                     .clipped()
+                    .overlay(alignment: .trailing) {
+                        LinearGradient(colors: [.clear, Ink.surface],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 34)
+                    }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(dream.name)
                         .font(.system(size: 20, weight: .bold))
@@ -189,9 +224,9 @@ struct DreamCard: View {
             .background(Ink.surface)
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Ink.hair, lineWidth: 1))
+                .stroke(Ink.hairSoft, lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .accessibilityElement()
         .accessibilityLabel("\(dream.name), \(Int(dream.progress * 100)) por cento, \(Fmt.eur(dream.saved)) de \(Fmt.eur(dream.target)). \(dreamWhisper(dream))")
         .accessibilityHint("Abre a antevisão do sonho")
@@ -345,7 +380,7 @@ struct DreamPreviewView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(Ink.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Ink.hair, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Ink.hairSoft, lineWidth: 1))
     }
 
     private func forecastText(_ d: Dream) -> String {
@@ -451,7 +486,7 @@ struct RhythmView: View {
 
     private var lastWeeks: [(String, Double)] {
         let cal = Calendar.current
-        return (0..<8).reversed().map { back in
+        let all: [(String, Double)] = (0..<8).reversed().map { back in
             let start = cal.date(byAdding: .day, value: -7 * (back + 1), to: Date())!
             let end = cal.date(byAdding: .day, value: -7 * back, to: Date())!
             let sum = store.state.txs
@@ -460,12 +495,39 @@ struct RhythmView: View {
             let f = DateFormatter(); f.locale = Locale(identifier: "pt_PT"); f.dateFormat = "d MMM"
             return (f.string(from: end), sum)
         }
+        // Adaptativo: pouca história mostra 4 semanas, não 8 barras vazias.
+        let active = all.filter { $0.1 > 0 }.count
+        return active <= 2 ? Array(all.suffix(4)) : all
+    }
+
+    private var momentumLine: String {
+        let weeks = lastWeeks
+        let recent = weeks.suffix(2).reduce(0) { $0 + $1.1 }
+        let before = weeks.dropLast(2).suffix(2).reduce(0) { $0 + $1.1 }
+        if recent == 0 && before == 0 { return "Every dream starts with the first euro." }
+        if recent > before { return "You're building momentum." }
+        if recent > 0 { return "Steady. It's adding up." }
+        return "One small save restarts the rhythm."
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                Text("Ritmo").font(.system(size: 34, weight: .bold)).foregroundStyle(Ink.text)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("your").font(.hand(42)).foregroundStyle(Ink.text)
+                        Text("[").font(.system(size: 34, weight: .light)).foregroundStyle(Ink.blue)
+                        Text("rhythm").font(.hand(42)).foregroundStyle(Ink.text)
+                        Text("]").font(.system(size: 34, weight: .light)).foregroundStyle(Ink.blue)
+                    }
+                    Text(momentumLine)
+                        .font(.system(size: 16, weight: .medium, design: .serif).italic())
+                        .foregroundStyle(Ink.dim)
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: 0.4), value: momentumLine)
+                }
+                .accessibilityElement()
+                .accessibilityLabel("O teu ritmo. \(momentumLine)")
                 HStack(spacing: 12) {
                     summary("Guardado", Fmt.eur(store.totalSaved))
                     summary("Objetivo", Fmt.eur(store.totalTarget))
@@ -474,14 +536,39 @@ struct RhythmView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Guardado por semana").font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Ink.text)
-                    Chart(lastWeeks, id: \.0) { item in
-                        BarMark(x: .value("Semana", item.0), y: .value("€", item.1))
-                            .foregroundStyle(Ink.blue)
-                            .cornerRadius(4)
+                    if lastWeeks.allSatisfy({ $0.1 == 0 }) {
+                        Text("Ainda sem guardados — a primeira barra nasce no primeiro euro.")
+                            .font(.system(size: 14)).foregroundStyle(Ink.dim)
+                            .padding(.vertical, 26)
+                    } else {
+                        Chart(Array(lastWeeks.enumerated()), id: \.offset) { idx, item in
+                            BarMark(x: .value("Semana", item.0), y: .value("€", item.1),
+                                    width: .ratio(0.55))
+                                .foregroundStyle(idx == lastWeeks.count - 1
+                                                 ? AnyShapeStyle(LinearGradient(
+                                                     colors: [Ink.blue, Ink.blue.opacity(0.55)],
+                                                     startPoint: .top, endPoint: .bottom))
+                                                 : AnyShapeStyle(Ink.blue.opacity(0.38)))
+                                .cornerRadius(5)
+                                .annotation(position: .top, spacing: 4) {
+                                    if idx == lastWeeks.count - 1 && item.1 > 0 {
+                                        Text(Fmt.eur(item.1)).font(.mono(11, .bold))
+                                            .foregroundStyle(Ink.text)
+                                    }
+                                }
+                        }
+                        .frame(height: 170)
+                        .chartXAxis {
+                            AxisMarks(values: lastWeeks.enumerated()
+                                .filter { lastWeeks.count <= 4 || $0.offset % 2 == 1 }
+                                .map { $0.element.0 }) { _ in
+                                AxisValueLabel().foregroundStyle(Ink.faint)
+                                    .font(.mono(10))
+                            }
+                        }
+                        .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Ink.faint) } }
+                        .animation(.spring(response: 0.8, dampingFraction: 0.9), value: lastWeeks.map { $0.1 })
                     }
-                    .frame(height: 170)
-                    .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Ink.faint) } }
-                    .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Ink.faint) } }
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Cada sonho").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
@@ -506,9 +593,10 @@ struct RhythmView: View {
                             .font(.system(size: 14)).foregroundStyle(Ink.dim)
                     }
                 }
-                Spacer(minLength: 120)
+                Spacer(minLength: 148)
             }
             .padding(.horizontal, 22).padding(.top, 18)
+            .readableWidth()
         }
     }
 
@@ -527,6 +615,6 @@ struct RhythmView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(Ink.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Ink.hair, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Ink.hairSoft, lineWidth: 1))
     }
 }

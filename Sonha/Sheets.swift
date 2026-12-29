@@ -20,6 +20,9 @@ struct DreamFormView: View {
     @State private var fetchNote: String? = nil
     @State private var photo: PhotosPickerItem? = nil
     @State private var loaded = false
+    @State private var imageTick = 0
+    @FocusState private var focus: Field?
+    enum Field: Hashable { case link, name, price, saved, weekly }
 
     private var price: Double { Double(priceText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
     private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && price > 0 }
@@ -46,9 +49,9 @@ struct DreamFormView: View {
 
                     previewCard
 
-                    field("Link do produto (opcional)") {
+                    field("01 · Link do produto (opcional)") {
                         HStack(spacing: 10) {
-                            input("Cola o link…", text: $link, keyboard: .URL)
+                            input("Cola o link…", text: $link, keyboard: .URL, focusField: .link)
                             Button { Task { await fetch() } } label: {
                                 if fetching {
                                     ProgressView().tint(Ink.text)
@@ -69,10 +72,10 @@ struct DreamFormView: View {
                         Text(note).font(.system(size: 13)).foregroundStyle(Ink.dim)
                     }
 
-                    field("Nome") { input("Ex.: iPad Air", text: $name) }
+                    field("02 · Nome") { input("Ex.: iPad Air", text: $name, focusField: .name) }
                     HStack(spacing: 12) {
-                        field("Preço €") { input("0", text: $priceText, keyboard: .decimalPad, mono: true) }
-                        field("Já guardado €") { input("0", text: $savedText, keyboard: .decimalPad, mono: true) }
+                        field("Preço €") { input("0", text: $priceText, keyboard: .decimalPad, mono: true, focusField: .price) }
+                        field("Já guardado €") { input("0", text: $savedText, keyboard: .decimalPad, mono: true, focusField: .saved) }
                     }
                     field("Foto") {
                         HStack(spacing: 10) {
@@ -87,8 +90,19 @@ struct DreamFormView: View {
                                 .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
                             }
                             if imageData != nil || !imageURL.isEmpty {
-                                Button("Remover") { imageData = nil; imageURL = "" }
-                                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.dim)
+                                HStack(spacing: 5) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Ink.blue)
+                                    Text("Foto pronta").font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Ink.text)
+                                }
+                                .transition(.scale(scale: 0.8).combined(with: .opacity))
+                                Button("Remover") {
+                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                        imageData = nil; imageURL = ""
+                                    }
+                                }
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.dim)
                             }
                         }
                     }
@@ -96,7 +110,7 @@ struct DreamFormView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(DreamCategory.allCases) { c in
-                                    Button { category = c } label: {
+                                    Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { category = c } } label: {
                                         HStack(spacing: 6) {
                                             Image(systemName: c.symbol).font(.system(size: 12))
                                             Text(c.rawValue).font(.system(size: 14, weight: .semibold))
@@ -109,9 +123,10 @@ struct DreamFormView: View {
                                     .accessibilityAddTraits(category == c ? .isSelected : [])
                                 }
                             }
+                            .sensoryFeedback(.selection, trigger: category)
                         }
                     }
-                    field("Arredondar objetivo") {
+                    field("03 · Arredondar objetivo") {
                         Menu {
                             ForEach(Rounding.allCases) { r in
                                 Button(r.rawValue) { rounding = r }
@@ -135,7 +150,7 @@ struct DreamFormView: View {
                         }
                     }
                     field("Meta semanal € (opcional)") {
-                        input("Ex.: 20", text: $weeklyText, keyboard: .decimalPad, mono: true)
+                        input("Ex.: 20", text: $weeklyText, keyboard: .decimalPad, mono: true, focusField: .weekly)
                     }
 
                     Button { save() } label: {
@@ -144,18 +159,36 @@ struct DreamFormView: View {
                             .frame(maxWidth: .infinity).padding(.vertical, 17)
                             .background(valid ? Ink.blue : Ink.surfaceHi, in: Capsule())
                     }
+                    .buttonStyle(PressScaleStyle())
                     .disabled(!valid)
+                    if !valid {
+                        Text(name.trimmingCharacters(in: .whitespaces).isEmpty
+                             ? "Dá um nome ao sonho para guardar."
+                             : "Falta o preço — cola um link ou escreve-o.")
+                            .font(.system(size: 13)).foregroundStyle(Ink.dim)
+                            .transition(.opacity)
+                    }
                     Spacer(minLength: 30)
                 }
                 .padding(22)
+                .readableWidth()
             }
         }
         .preferredColorScheme(.dark)
+        .sensoryFeedback(.success, trigger: imageTick)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Feito") { focus = nil }.fontWeight(.semibold)
+            }
+        }
         .onAppear { load() }
         .onChange(of: photo) { _, item in
             Task {
                 if let data = try? await item?.loadTransferable(type: Data.self) {
-                    imageData = data
+                    withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
+                        imageData = data; imageTick += 1
+                    }
                 }
             }
         }
@@ -168,7 +201,10 @@ struct DreamFormView: View {
                           rounding: rounding)
         return DreamCard(dream: draft) {}
             .allowsHitTesting(false)
-            .animation(.easeInOut(duration: 0.25), value: name)
+            .animation(.spring(response: 0.45, dampingFraction: 0.88), value: name)
+            .animation(.spring(response: 0.45, dampingFraction: 0.88), value: priceText)
+            .animation(.spring(response: 0.45, dampingFraction: 0.88), value: category)
+            .animation(.spring(response: 0.45, dampingFraction: 0.88), value: imageURL)
     }
 
     private func load() {
@@ -187,8 +223,10 @@ struct DreamFormView: View {
         defer { fetching = false }
         do {
             let p = try await PriceService.fetch(urlString: link.trimmingCharacters(in: .whitespaces))
-            if !p.title.isEmpty { name = String(p.title.prefix(60)) }
-            if !p.imageURL.isEmpty { imageURL = p.imageURL; imageData = nil }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) {
+                if !p.title.isEmpty { name = String(p.title.prefix(60)) }
+                if !p.imageURL.isEmpty { imageURL = p.imageURL; imageData = nil; imageTick += 1 }
+            }
             if let v = p.price, v > 0 {
                 priceText = String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",")
                 fetchNote = "Detetámos isto — corrige nome, foto ou preço se estiver errado."
@@ -232,16 +270,22 @@ struct DreamFormView: View {
     }
 
     private func input(_ placeholder: String, text: Binding<String>,
-                       keyboard: UIKeyboardType = .default, mono: Bool = false) -> some View {
-        TextField(placeholder, text: text)
+                       keyboard: UIKeyboardType = .default, mono: Bool = false,
+                       focusField: Field? = nil) -> some View {
+        let active = focusField != nil && focus == focusField
+        return TextField(placeholder, text: text)
             .keyboardType(keyboard)
+            .focused($focus, equals: focusField)
             .autocorrectionDisabled(keyboard == .URL)
             .textInputAutocapitalization(keyboard == .URL ? .never : .sentences)
             .font(mono ? .mono(16) : .system(size: 16))
             .foregroundStyle(Ink.text)
             .padding(.horizontal, 16).padding(.vertical, 14)
-            .background(Ink.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Ink.hair, lineWidth: 1))
+            .background(active ? Ink.surfaceHi : Ink.surface,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(active ? Ink.blue : Ink.hairSoft, lineWidth: active ? 1.5 : 1))
+            .animation(.easeInOut(duration: 0.2), value: active)
     }
 }
 
@@ -280,10 +324,27 @@ struct SettingsView: View {
                 }
 
                 section("Sincronização Cloudflare") {
-                    Text(store.state.syncID.isEmpty
-                         ? "Backup dos sonhos na nuvem, protegido pela tua chave."
-                         : "Ligado · \(store.state.syncID)\(store.state.lastSync.map { " · " + Fmt.date($0) } ?? "")")
-                        .font(.system(size: 14)).foregroundStyle(Ink.dim)
+                    if store.state.syncID.isEmpty {
+                        Text("Backup dos sonhos na nuvem, protegido pela tua chave.")
+                            .font(.system(size: 14)).foregroundStyle(Ink.dim)
+                    } else {
+                        HStack(spacing: 8) {
+                            Circle().fill(Ink.blue).frame(width: 8, height: 8)
+                            Text("Sincronização ativa\(store.state.lastSync.map { " · " + Fmt.date($0) } ?? "")")
+                                .font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.text)
+                        }
+                        DisclosureGroup {
+                            Text(store.state.syncID)
+                                .font(.mono(11)).foregroundStyle(Ink.faint)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 4)
+                        } label: {
+                            Text("Detalhes").font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Ink.dim)
+                        }
+                        .tint(Ink.dim)
+                    }
                     HStack(spacing: 10) {
                         settingsButton(syncing ? "A sincronizar…" : "Enviar backup", icon: "icloud.and.arrow.up") {
                             Task { await push() }
@@ -334,12 +395,13 @@ struct SettingsView: View {
                     Text("Make your dreams tangible.")
                         .font(.system(size: 16, weight: .semibold, design: .serif).italic())
                         .foregroundStyle(Ink.text)
-                    Text("[ Sonha ] 3.0 · preto, branco e azul · só sonhos 🖤")
+                    Text("[ Sonha ] 3.1 · preto, branco e azul · só sonhos 🖤")
                         .font(.mono(12)).foregroundStyle(Ink.faint)
                 }
-                Spacer(minLength: 120)
+                Spacer(minLength: 148)
             }
             .padding(.horizontal, 22).padding(.top, 18)
+            .readableWidth()
         }
         .alert("Importar backup", isPresented: $showImport) {
             TextField("Cola o backup…", text: $importText)
@@ -379,7 +441,7 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
         .background(Ink.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Ink.hair, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Ink.hairSoft, lineWidth: 1))
     }
 
     private func toggleRow(_ title: String, _ subtitle: String, isOn: Binding<Bool>) -> some View {
