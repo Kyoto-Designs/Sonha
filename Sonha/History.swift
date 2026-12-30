@@ -17,7 +17,7 @@ struct Milestone: Identifiable {
 
 /// Cruzamentos de 25/50/75/100% reconstruídos moeda a moeda, por ordem
 /// cronológica dos movimentos de cada sonho.
-func milestones(in store: Store) -> [Milestone] {
+@MainActor func milestones(in store: Store) -> [Milestone] {
     var result: [Milestone] = []
     for dream in store.state.dreams where dream.target > 0 {
         var cumulative = 0.0
