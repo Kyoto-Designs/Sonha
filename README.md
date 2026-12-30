@@ -26,3 +26,5 @@ de evidência em vidro azul. Preto/branco/azul, só sonhos.
 3.4: OTA /config Cloudflare (modelo IA :free mais fraco qwen3-omni-flash, prompt/limites, flags UI, cor, textos) aplicado ao abrir, sem IPA; código nativo continua a precisar de IPA.
 
 <!-- 3.4 retrigger -->
+
+<!-- 3.4 retrigger 2 -->
