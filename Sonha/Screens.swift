@@ -180,79 +180,128 @@ struct DreamsView: View {
         return store.activeDreams.filter { $0.name.localizedCaseInsensitiveContains(q) }
     }
 
+    // Body partido em subviews (dreamsList / totalSection / toolbar /
+    // emptyState) + structs próprias (DreamsTotalHeader /
+    // DreamsListSection): tudo inline num só List, o type-checker
+    // estourava o tempo a inferir a expressão inteira (timeout na
+    // antiga linha 217, no ForEach). Cada pedaço infere sozinho.
     var body: some View {
         NavigationStack {
-            List {
-                if !store.activeDreams.isEmpty {
-                    Section {
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L("Total guardado")).font(.system(size: 14)).foregroundStyle(Ink.dim)
-                                CountUp(value: store.totalSaved) { Fmt.eur($0) }
-                                    .font(.system(size: 30, weight: .bold)).foregroundStyle(Ink.text)
-                                    .animation(.spring(response: 0.7, dampingFraction: 0.9),
-                                               value: store.totalSaved)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(L("Objetivo")).font(.system(size: 14)).foregroundStyle(Ink.dim)
-                                Text(Fmt.eur(store.totalTarget))
-                                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                                    .monospacedDigit()
-                            }
-                        }
-                        .padding(.horizontal, 4).padding(.vertical, 10)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .anchorPreference(key: CoachAnchorKey.self, value: .bounds) {
-                            ["total": $0]
-                        }
-                        .accessibilityElement()
-                        .accessibilityLabel(Lf("Total guardado %@ de %@", Fmt.eur(store.totalSaved), Fmt.eur(store.totalTarget)))
-                    }
-                }
+            dreamsList
+        }
+    }
 
-                Section {
-                    ForEach(dreams) { dream in
-                        DreamListRow(dream: dream,
-                                     isFirst: dream.id == dreams.first?.id,
-                                     saveTick: $saveTick)
-                    }
-                    .moveDisabled(!query.isEmpty)
-                    .onMove { from, to in
-                        var list = store.activeDreams
-                        list.move(fromOffsets: from, toOffset: to)
-                        for (idx, d) in list.enumerated() {
-                            if let k = store.state.dreams.firstIndex(where: { $0.id == d.id }) {
-                                store.state.dreams[k].priority = idx
-                            }
-                        }
-                    }
-                }
+    private var dreamsList: some View {
+        List {
+            totalSection
+            DreamsListSection(dreams: dreams,
+                              moveDisabled: !query.isEmpty,
+                              saveTick: $saveTick,
+                              onMove: moveDreams)
+        }
+        .listStyle(.plain)
+        .plainList()
+        .navigationTitle(L("Sonhos"))
+        .navigationDestination(for: UUID.self) { id in
+            DreamDetailView(dreamID: id)
+        }
+        .searchable(text: $query, prompt: L("Procurar sonho"))
+        .toolbar { toolbarContent }
+        .refreshable { await store.refreshPrices() }
+        .overlay { emptyState }
+        .sensoryFeedback(.success, trigger: saveTick)
+    }
+
+    @ViewBuilder private var totalSection: some View {
+        if !store.activeDreams.isEmpty {
+            Section {
+                DreamsTotalHeader(totalSaved: store.totalSaved,
+                                  totalTarget: store.totalTarget)
             }
-            .listStyle(.plain)
-            .plainList()
-            .navigationTitle(L("Sonhos"))
-            .navigationDestination(for: UUID.self) { id in
-                DreamDetailView(dreamID: id)
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
+        if store.activeDreams.count > 1 { EditButton() }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        if store.activeDreams.isEmpty {
+            ContentUnavailableView {
+                Label(L("Sem sonhos ainda"), systemImage: "bookmark")
+            } description: {
+                Text(L("Toca no + em baixo e guarda o primeiro sonho."))
             }
-            .searchable(text: $query, prompt: L("Procurar sonho"))
-            .toolbar {
-                if store.activeDreams.count > 1 { EditButton() }
+        } else if dreams.isEmpty {
+            ContentUnavailableView.search(text: query)
+        }
+    }
+
+    /// Reordena por arrasto: a nova ordem vira a prioridade de cada
+    /// sonho. Fora do body para o onMove ser só uma referência.
+    private func moveDreams(from source: IndexSet, to destination: Int) {
+        var list = store.activeDreams
+        list.move(fromOffsets: source, toOffset: destination)
+        for (idx, d) in list.enumerated() {
+            if let k = store.state.dreams.firstIndex(where: { $0.id == d.id }) {
+                store.state.dreams[k].priority = idx
             }
-            .refreshable { await store.refreshPrices() }
-            .overlay {
-                if store.activeDreams.isEmpty {
-                    ContentUnavailableView {
-                        Label(L("Sem sonhos ainda"), systemImage: "bookmark")
-                    } description: {
-                        Text(L("Toca no + em baixo e guarda o primeiro sonho."))
-                    }
-                } else if dreams.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                }
+        }
+    }
+}
+
+/// Cabeçalho de totais da lista de sonhos, struct própria com valores
+/// explícitos (sem EnvironmentObject) para inferir isolado do List.
+struct DreamsTotalHeader: View {
+    let totalSaved: Double
+    let totalTarget: Double
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Total guardado")).font(.system(size: 14)).foregroundStyle(Ink.dim)
+                CountUp(value: totalSaved) { Fmt.eur($0) }
+                    .font(.system(size: 30, weight: .bold)).foregroundStyle(Ink.text)
+                    .animation(.spring(response: 0.7, dampingFraction: 0.9),
+                               value: totalSaved)
             }
-            .sensoryFeedback(.success, trigger: saveTick)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(L("Objetivo")).font(.system(size: 14)).foregroundStyle(Ink.dim)
+                Text(Fmt.eur(totalTarget))
+                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.horizontal, 4).padding(.vertical, 10)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .anchorPreference(key: CoachAnchorKey.self, value: .bounds) {
+            ["total": $0]
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Lf("Total guardado %@ de %@", Fmt.eur(totalSaved), Fmt.eur(totalTarget)))
+    }
+}
+
+/// Secção das linhas de sonhos (ForEach + arrastar para reordenar),
+/// struct própria: era este ForEach inline que disparava o timeout
+/// de type-check do List inteiro.
+struct DreamsListSection: View {
+    let dreams: [Dream]
+    let moveDisabled: Bool
+    @Binding var saveTick: Int
+    let onMove: (IndexSet, Int) -> Void
+
+    var body: some View {
+        Section {
+            ForEach(dreams) { dream in
+                DreamListRow(dream: dream,
+                             isFirst: dream.id == dreams.first?.id,
+                             saveTick: $saveTick)
+            }
+            .moveDisabled(moveDisabled)
+            .onMove(perform: onMove)
         }
     }
 }
