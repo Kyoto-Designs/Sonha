@@ -58,14 +58,14 @@ struct DreamFormView: View {
                         .animation(.spring(response: 0.45, dampingFraction: 0.9), value: priceText)
                         .animation(.spring(response: 0.45, dampingFraction: 0.9), value: savedText)
                 } header: {
-                    Text("Pré-visualização")
+                    Text(L("Pré-visualização"))
                 } footer: {
                     Text(valid ? "É assim que o sonho aparece na lista."
                                : "Dá um nome e um preço para guardar.")
                 }
 
-                Section("Link do produto (opcional)") {
-                    TextField("Cola o link…", text: $link)
+                Section(L("Link do produto (opcional)")) {
+                    TextField(L("Cola o link…"), text: $link)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -76,9 +76,9 @@ struct DreamFormView: View {
                         HStack {
                             if fetching {
                                 ProgressView()
-                                Text("A ler a página…")
+                                Text(L("A ler a página…"))
                             } else {
-                                Label("Buscar nome, foto e preço", systemImage: "magnifyingglass")
+                                Label(L("Buscar nome, foto e preço"), systemImage: "magnifyingglass")
                             }
                             Spacer()
                         }
@@ -90,7 +90,7 @@ struct DreamFormView: View {
                             Text(evidence).font(.mono(11)).foregroundStyle(Ink.faint).lineLimit(2)
                         }
                     } else if verifiedPrice != nil, price > 0 {
-                        Text("Preço ou link alterado à mão — fica manual, sem evidência.")
+                        Text(L("Preço ou link alterado à mão — fica manual, sem evidência."))
                             .font(.system(size: 13)).foregroundStyle(Ink.dim)
                     }
                     if let note = fetchNote {
@@ -98,57 +98,57 @@ struct DreamFormView: View {
                     }
                 }
 
-                Section("Sonho") {
-                    TextField("Nome — ex.: iPad Air", text: $name)
+                Section(L("Sonho")) {
+                    TextField(L("Nome — ex.: iPad Air"), text: $name)
                         .focused($focus, equals: .name)
                     HStack {
-                        Text("Preço")
+                        Text(L("Preço"))
                         Spacer()
-                        TextField("0", text: $priceText)
+                        TextField(L("0"), text: $priceText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
                             .frame(width: 110)
                             .focused($focus, equals: .price)
-                        Text("€").foregroundStyle(Ink.dim)
+                        Text(L("€")).foregroundStyle(Ink.dim)
                     }
                     HStack {
-                        Text("Já guardado")
+                        Text(L("Já guardado"))
                         Spacer()
-                        TextField("0", text: $savedText)
+                        TextField(L("0"), text: $savedText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
                             .frame(width: 110)
                             .focused($focus, equals: .saved)
-                        Text("€").foregroundStyle(Ink.dim)
+                        Text(L("€")).foregroundStyle(Ink.dim)
                     }
-                    Picker("Categoria", selection: $category) {
+                    Picker(L("Categoria"), selection: $category) {
                         ForEach(DreamCategory.allCases) { c in
-                            Label(c.rawValue, systemImage: c.symbol).tag(c)
+                            Label(L(c.rawValue), systemImage: c.symbol).tag(c)
                         }
                     }
                 }
 
-                Section("Foto") {
+                Section(L("Foto")) {
                     PhotosPicker(selection: $photo, matching: .images) {
                         Label(imageData == nil && imageURL.isEmpty ? "Escolher foto" : "Trocar foto",
                               systemImage: "photo")
                     }
                     if imageData != nil || !imageURL.isEmpty {
-                        Button("Remover foto", role: .destructive) {
+                        Button(L("Remover foto"), role: .destructive) {
                             withAnimation { imageData = nil; imageURL = "" }
                         }
                     }
                 }
 
-                Section("Opções") {
-                    Picker("Arredondar objetivo", selection: $rounding) {
-                        ForEach(Rounding.allCases) { r in Text(r.rawValue).tag(r) }
+                Section(L("Opções")) {
+                    Picker(L("Arredondar objetivo"), selection: $rounding) {
+                        ForEach(Rounding.allCases) { r in Text(L(r.rawValue)).tag(r) }
                     }
                     if price > 0, rounding != .none {
                         HStack {
-                            Text("Objetivo fica").foregroundStyle(Ink.dim)
+                            Text(L("Objetivo fica")).foregroundStyle(Ink.dim)
                             Spacer()
                             Text(Fmt.eur(rounding.apply(price)))
                                 .font(.mono(15, .semibold)).foregroundStyle(Ink.blue)
@@ -156,15 +156,15 @@ struct DreamFormView: View {
                         }
                     }
                     HStack {
-                        Text("Meta semanal")
+                        Text(L("Meta semanal"))
                         Spacer()
-                        TextField("0", text: $weeklyText)
+                        TextField(L("0"), text: $weeklyText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
                             .frame(width: 80)
                             .focused($focus, equals: .weekly)
-                        Text("€").foregroundStyle(Ink.dim)
+                        Text(L("€")).foregroundStyle(Ink.dim)
                     }
                 }
             }
@@ -174,16 +174,16 @@ struct DreamFormView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { dismiss() }
+                    Button(L("Cancelar")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") { save() }
+                    Button(L("Guardar")) { save() }
                         .fontWeight(.semibold)
                         .disabled(!valid)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Feito") { focus = nil }.fontWeight(.semibold)
+                    Button(L("Feito")) { focus = nil }.fontWeight(.semibold)
                 }
             }
             .onAppear { load() }
@@ -304,17 +304,18 @@ struct SettingsView: View {
     @AppStorage("sonha-glass-style") private var glassRaw = GlassStyle.liquid.rawValue
     @AppStorage("sonha-user-accent-hex") private var userAccent = ""
     @AppStorage("sonha-tutorial-done") private var tutorialDone = false
+    @AppStorage("sonha-intro-done") private var introDone = false
     @State private var customAccent = Ink.blue
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Tema", selection: $themeRaw) {
+                    Picker(L("Tema"), selection: $themeRaw) {
                         ForEach(ThemeMode.allCases) { t in Text(t.label).tag(t.rawValue) }
                     }
                     .pickerStyle(.segmented)
-                    Toggle("Liquid Glass", isOn: Binding(
+                    Toggle(L("Liquid Glass"), isOn: Binding(
                         get: { glassRaw == GlassStyle.liquid.rawValue },
                         set: { glassRaw = $0 ? GlassStyle.liquid.rawValue : GlassStyle.frosty.rawValue }))
                     HStack(spacing: 12) {
@@ -328,13 +329,13 @@ struct SettingsView: View {
                                 .font(.system(size: 13)).foregroundStyle(Ink.dim)
                         }
                         Spacer()
-                        Text("Aa").font(.system(size: 17, weight: .bold))
+                        Text(L("Aa")).font(.system(size: 17, weight: .bold))
                             .frame(width: 52, height: 52)
                             .glassSurface(radius: 999, tinted: true)
                     }
                     .animation(.spring(response: 0.45, dampingFraction: 0.88), value: glassRaw)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Cor de destaque").font(.system(size: 15))
+                        Text(L("Cor de destaque")).font(.system(size: 15))
                         HStack(spacing: 12) {
                             ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4"], id: \.self) { hex in
                                 Button {
@@ -361,24 +362,29 @@ struct SettingsView: View {
                             ColorPicker("", selection: $customAccent, supportsOpacity: false)
                                 .labelsHidden()
                                 .onChange(of: customAccent) { _, c in userAccent = c.hexString }
-                                .accessibilityLabel("Cor personalizada")
+                                .accessibilityLabel(L("Cor personalizada"))
                         }
                     }
-                    Button("Ver tutorial outra vez") { tutorialDone = false }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L("Ícone do app")).font(.system(size: 15))
+                        AppIconPicker()
+                    }
+                    Button(L("Ver introdução outra vez")) { introDone = false; tutorialDone = false }
+                    Button(L("Ver tutorial outra vez")) { tutorialDone = false }
                 } header: {
-                    Text("Estilo")
+                    Text(L("Estilo"))
                 } footer: {
-                    Text("Em iOS anterior ao 26, Liquid Glass cai para blur.")
+                    Text(L("Em iOS anterior ao 26, Liquid Glass cai para blur."))
                 }
 
-                Section("Avisos") {
-                    Toggle("Notificações de progresso", isOn: Binding(
+                Section(L("Avisos")) {
+                    Toggle(L("Notificações de progresso"), isOn: Binding(
                         get: { store.state.notificationsEnabled },
                         set: { on in
                             if on { store.requestNotifications() }
                             else { store.state.notificationsEnabled = false }
                         }))
-                    Toggle("Alerta de queda de preço", isOn: $store.state.priceAlertsEnabled)
+                    Toggle(L("Alerta de queda de preço"), isOn: $store.state.priceAlertsEnabled)
                 }
 
                 Section {
@@ -388,7 +394,7 @@ struct SettingsView: View {
                         Text(hasXkiroKey ? "Ligada" : "Não ligada")
                             .font(.system(size: 15, weight: .medium))
                     }
-                    SecureField("Cola a key Xkiro…", text: $xkiroField)
+                    SecureField(L("Cola a key Xkiro…"), text: $xkiroField)
                         .textContentType(.password)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -403,21 +409,21 @@ struct SettingsView: View {
                     }
                     .disabled(xkiroField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if hasXkiroKey {
-                        Button("Apagar key", role: .destructive) {
+                        Button(L("Apagar key"), role: .destructive) {
                             XkiroKeychain.delete()
                             xkiroField = ""; hasXkiroKey = false
                             store.show("Key Xkiro apagada")
                         }
                     }
                 } header: {
-                    Text("IA Xkiro · modelos :free")
+                    Text(L("IA Xkiro · modelos :free"))
                 } footer: {
-                    Text("Só entra quando a leitura do link não encontra evidência do preço, e só aceita preço com evidência. A key fica só no Keychain deste iPhone — nunca no IPA, repo, backup ou sync.")
+                    Text(L("Só entra quando a leitura do link não encontra evidência do preço, e só aceita preço com evidência. A key fica só no Keychain deste iPhone — nunca no IPA, repo, backup ou sync."))
                 }
 
                 Section {
                     if store.state.syncID.isEmpty {
-                        Button("Criar chave de sincronização") {
+                        Button(L("Criar chave de sincronização")) {
                             store.state.syncID = "sonha-" + String(UUID().uuidString.prefix(8)).lowercased()
                             store.state.syncKey = UUID().uuidString + UUID().uuidString
                             store.show("Chave criada")
@@ -428,7 +434,7 @@ struct SettingsView: View {
                             Text("Sincronização ativa\(store.state.lastSync.map { " · " + Fmt.date($0) } ?? "")")
                                 .font(.system(size: 15, weight: .medium))
                         }
-                        DisclosureGroup("Detalhes") {
+                        DisclosureGroup(L("Detalhes")) {
                             Text(store.state.syncID)
                                 .font(.mono(11)).foregroundStyle(Ink.faint)
                                 .textSelection(.enabled)
@@ -437,41 +443,41 @@ struct SettingsView: View {
                             Task { await push() }
                         }
                         .disabled(syncing)
-                        Button("Restaurar da nuvem") {
+                        Button(L("Restaurar da nuvem")) {
                             Task { await pull() }
                         }
                         .disabled(syncing)
                     }
                 } header: {
-                    Text("Sincronização Cloudflare")
+                    Text(L("Sincronização Cloudflare"))
                 } footer: {
-                    Text("Backup dos sonhos na nuvem, protegido pela tua chave. Configurações simples chegam por OTA, sem instalar IPA novo.")
+                    Text(L("Backup dos sonhos na nuvem, protegido pela tua chave. Configurações simples chegam por OTA, sem instalar IPA novo."))
                 }
 
-                Section("Dados") {
+                Section(L("Dados")) {
                     ShareLink(item: store.exportJSON()) {
-                        Label("Exportar backup", systemImage: "square.and.arrow.up")
+                        Label(L("Exportar backup"), systemImage: "square.and.arrow.up")
                     }
                     Button {
                         showImport = true
                     } label: {
-                        Label("Importar backup", systemImage: "square.and.arrow.down")
+                        Label(L("Importar backup"), systemImage: "square.and.arrow.down")
                     }
                     ShareLink(item: store.exportCSV()) {
-                        Label("Exportar contribuições (CSV)", systemImage: "tablecells")
+                        Label(L("Exportar contribuições (CSV)"), systemImage: "tablecells")
                     }
                 }
 
-                Section("Arquivados") {
+                Section(L("Arquivados")) {
                     let archived = store.state.dreams.filter { $0.archived }
                     if archived.isEmpty {
-                        Text("Nenhum sonho arquivado.").foregroundStyle(Ink.dim)
+                        Text(L("Nenhum sonho arquivado.")).foregroundStyle(Ink.dim)
                     } else {
                         ForEach(archived) { d in
                             HStack {
                                 Text(d.name).lineLimit(1)
                                 Spacer()
-                                Button("Restaurar") {
+                                Button(L("Restaurar")) {
                                     var x = d; x.archived = false; store.updateDream(x)
                                     store.show("Restaurado — \(d.name)")
                                 }
@@ -479,7 +485,7 @@ struct SettingsView: View {
                             }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) { store.deleteDream(d.id) } label: {
-                                    Label("Apagar", systemImage: "trash")
+                                    Label(L("Apagar"), systemImage: "trash")
                                 }
                             }
                         }
@@ -487,20 +493,20 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("[ Sonha ] 4.1")
+                    Text(L("[ Sonha ] 4.1"))
                         .font(.system(size: 14, weight: .semibold))
-                    Text("Só sonhos, no teu estilo.")
+                    Text(L("Só sonhos, no teu estilo."))
                         .font(.system(size: 13)).foregroundStyle(Ink.dim)
                 }
             }
             .plainList()
             .background(Ink.bg)
-            .navigationTitle("Ajustes")
+            .navigationTitle(L("Ajustes"))
             .onAppear { hasXkiroKey = XkiroKeychain.hasKey }
             .alert("Importar backup", isPresented: $showImport) {
-                TextField("Cola o backup…", text: $importText)
-                Button("Cancelar", role: .cancel) {}
-                Button("Importar") {
+                TextField(L("Cola o backup…"), text: $importText)
+                Button(L("Cancelar"), role: .cancel) {}
+                Button(L("Importar")) {
                     if !store.importJSON(importText) { store.show("Backup inválido") }
                     importText = ""
                 }

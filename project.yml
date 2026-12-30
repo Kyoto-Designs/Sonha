@@ -13,6 +13,26 @@ targets:
           - Assets.xcassets
       - path: Sonha/Assets.xcassets
         buildPhase: resources
+      - path: Sonha/pt.lproj
+        buildPhase: resources
+      - path: Sonha/en.lproj
+        buildPhase: resources
+      - path: Sonha/de.lproj
+        buildPhase: resources
+      - path: Sonha/it.lproj
+        buildPhase: resources
+      - path: Sonha/es.lproj
+        buildPhase: resources
+      - path: Sonha/fr.lproj
+        buildPhase: resources
+      - path: Sonha/nl.lproj
+        buildPhase: resources
+      - path: Sonha/ja.lproj
+        buildPhase: resources
+      - path: Sonha/ko.lproj
+        buildPhase: resources
+      - path: Sonha/zh-Hans.lproj
+        buildPhase: resources
     preBuildScripts:
       - name: Install app icon
         script: |
@@ -51,7 +71,47 @@ targets:
               images.append({"idiom":idiom,"size":size,"scale":scale,"filename":name})
           (d / "Contents.json").write_text(json.dumps(
               {"images":images,"info":{"version":1,"author":"xcode"}}))
-          print("app icon [ Sonha ] opaco 1024 +", len(images), "tamanhos ok")
+          print("app icon [Dream] opaco 1024 +", len(images), "tamanhos ok")
+
+          # Icones alternativos [.] recoloridos, desenhados por codigo (PNG stdlib)
+          import zlib
+          def png_rgb(w,h,pixels):
+              raw=b"".join(b"\x00"+pixels[y*w*3:(y+1)*w*3] for y in range(h))
+              def chunk(t,data):
+                  c=t+data; return struct.pack(">I",len(data))+c+struct.pack(">I",zlib.crc32(c)&0xffffffff)
+              return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))
+                      +chunk(b"IDAT",zlib.compress(raw,6))+chunk(b"IEND",b""))
+          def draw_icon(bg,br,dot):
+              S=1024; px=bytearray(bytes(bg)*S*S)
+              def rect(x0,y0,x1,y1,c):
+                  for y in range(y0,y1):
+                      row=y*S*3
+                      for x in range(x0,x1): px[row+x*3:row+x*3+3]=bytes(c)
+              # colchetes [ ]
+              rect(240,260,360,764,br); rect(240,260,430,330,br); rect(240,694,430,764,br)
+              rect(664,260,784,764,br); rect(594,260,784,330,br); rect(594,694,784,764,br)
+              for y in range(512-70,512+70):
+                  for x in range(512-70,512+70):
+                      if (x-512)**2+(y-512)**2<=70**2:
+                          i=(y*S+x)*3; px[i:i+3]=bytes(dot)
+              return png_rgb(S,S,bytes(px))
+          variants={"IconBlue":((41,121,255),(255,255,255),(0,0,0)),
+                    "IconWhite":((255,255,255),(0,0,0),(41,121,255)),
+                    "IconPink":((0,0,0),(255,255,255),(255,64,129)),
+                    "IconGreen":((0,0,0),(255,255,255),(0,200,83))}
+          for vname,(bg,br,dot) in variants.items():
+              vd=pathlib.Path(os.environ["SRCROOT"])/"Sonha"/"Assets.xcassets"/(vname+".appiconset")
+              vd.mkdir(parents=True,exist_ok=True)
+              vraw=draw_icon(bg,br,dot)
+              (vd/(vname+".png")).write_bytes(vraw)
+              vimages=[]
+              for idiom,size,scale,pxs in sizes:
+                  nm=f"{vname}-{idiom}-{size}@{scale}.png"
+                  if pxs==1024: (vd/nm).write_bytes(vraw)
+                  else: subprocess.run(["sips","-z",str(pxs),str(pxs),str(vd/(vname+".png")),"--out",str(vd/nm)],check=True,stdout=subprocess.DEVNULL)
+                  vimages.append({"idiom":idiom,"size":size,"scale":scale,"filename":nm})
+              (vd/"Contents.json").write_text(json.dumps({"images":vimages,"info":{"version":1,"author":"xcode"}}))
+          print("icones alternativos ok:",", ".join(variants))
           PY
       - name: Diagnose Swift errors as annotations
         basedOnDependencyAnalysis: false
@@ -73,7 +133,13 @@ targets:
     info:
       path: Sonha/Info.plist
       properties:
-        CFBundleDisplayName: "[ Sonha ]"
+        CFBundleDisplayName: "[Dream]"
+        CFBundleIcons:
+          CFBundleAlternateIcons:
+            IconBlue: {CFBundleIconFiles: [IconBlue], UIPrerenderedIcon: false}
+            IconWhite: {CFBundleIconFiles: [IconWhite], UIPrerenderedIcon: false}
+            IconPink: {CFBundleIconFiles: [IconPink], UIPrerenderedIcon: false}
+            IconGreen: {CFBundleIconFiles: [IconGreen], UIPrerenderedIcon: false}
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: ""
@@ -87,11 +153,12 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kyoto.sonha
-        MARKETING_VERSION: "4.1.1"
+        MARKETING_VERSION: "4.2"
         CURRENT_PROJECT_VERSION: "10"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "YES"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         SWIFT_OPTIMIZATION_LEVEL: "-O"
     dependencies:
@@ -105,13 +172,13 @@ targets:
     info:
       path: SonhaWidget/Info.plist
       properties:
-        CFBundleDisplayName: Sonha
+        CFBundleDisplayName: "[Dream]"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kyoto.sonha.widget
-        MARKETING_VERSION: "4.1.1"
+        MARKETING_VERSION: "4.2"
         CURRENT_PROJECT_VERSION: "10"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"

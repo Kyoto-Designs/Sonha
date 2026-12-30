@@ -13,7 +13,7 @@ enum ThemeMode: String, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
     var label: String {
-        switch self { case .system: return "Sistema"; case .light: return "Claro"; case .dark: return "Escuro" }
+        switch self { case .system: return L("Sistema"); case .light: return L("Claro"); case .dark: return L("Escuro") }
     }
     var scheme: ColorScheme? {
         switch self { case .system: return nil; case .light: return .light; case .dark: return .dark }

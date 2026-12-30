@@ -1,4 +1,4 @@
-# [ Sonha ] 4.1.1
+# [Dream] 4.2
 
 UI destruída e refeita simples e séria: listas e formulários nativos do
 iOS, preto/branco/azul, só sonhos. Sem cartões de vidro, sem gradientes,
@@ -14,4 +14,4 @@ Preço só com evidência verificada (/price estrito → /price/ai xkiro :free
 com key no Keychain; refresh /price/watch com regra guardada), nunca
 inventado. OTA /config Cloudflare para coisas simples sem IPA novo.
 
-Build 4.1.1 (10): blobs removidos; resto da 4.1 intacto.
+Build 4.2 (10): blobs removidos, linguas PT/EN/DE/IT/ES/FR pelo sistema, icones alternativos, intro primeira vez, nome [Dream] em todas linguas.

@@ -16,6 +16,7 @@ struct RootView: View {
     @AppStorage("sonha-glass-style") private var glassRaw = GlassStyle.liquid.rawValue
     @AppStorage("sonha-user-accent-hex") private var userAccent = ""
     @AppStorage("sonha-tutorial-done") private var tutorialDone = false
+    @AppStorage("sonha-intro-done") private var introDone = false
 
     private var selection: Binding<AppTab> {
         Binding(get: { tab },
@@ -26,48 +27,64 @@ struct RootView: View {
         Group {
             if #available(iOS 26.0, *) {
                 TabView(selection: selection) {
-                    Tab("Sonhos", systemImage: "bookmark", value: AppTab.dreams) {
+                    Tab(value: AppTab.dreams) {
                         screen { DreamsView() }
+                    } label: {
+                        Label(L("Sonhos"), systemImage: "bookmark")
                     }
-                    Tab("Ritmo", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.rhythm) {
+                    Tab(value: AppTab.rhythm) {
                         screen { RhythmView() }
+                    } label: {
+                        Label(L("Ritmo"), systemImage: "chart.line.uptrend.xyaxis")
                     }
-                    Tab("Ajustes", systemImage: "slider.horizontal.3", value: AppTab.settings) {
+                    Tab(value: AppTab.settings) {
                         screen { SettingsView() }
+                    } label: {
+                        Label(L("Ajustes"), systemImage: "slider.horizontal.3")
                     }
-                    Tab("Novo sonho", systemImage: "plus", value: AppTab.add, role: .search) {
+                    Tab(value: AppTab.add, role: .search) {
                         Ink.bg.ignoresSafeArea()
+                    } label: {
+                        Label(L("Novo sonho"), systemImage: "plus")
                     }
                 }
                 .tabBarMinimizeBehavior(.onScrollDown)
             } else if #available(iOS 18.0, *) {
                 TabView(selection: selection) {
-                    Tab("Sonhos", systemImage: "bookmark", value: AppTab.dreams) {
+                    Tab(value: AppTab.dreams) {
                         screen { DreamsView() }
+                    } label: {
+                        Label(L("Sonhos"), systemImage: "bookmark")
                     }
-                    Tab("Ritmo", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.rhythm) {
+                    Tab(value: AppTab.rhythm) {
                         screen { RhythmView() }
+                    } label: {
+                        Label(L("Ritmo"), systemImage: "chart.line.uptrend.xyaxis")
                     }
-                    Tab("Ajustes", systemImage: "slider.horizontal.3", value: AppTab.settings) {
+                    Tab(value: AppTab.settings) {
                         screen { SettingsView() }
+                    } label: {
+                        Label(L("Ajustes"), systemImage: "slider.horizontal.3")
                     }
-                    Tab("Novo sonho", systemImage: "plus", value: AppTab.add) {
+                    Tab(value: AppTab.add) {
                         Ink.bg.ignoresSafeArea()
+                    } label: {
+                        Label(L("Novo sonho"), systemImage: "plus")
                     }
                 }
             } else {
                 TabView(selection: selection) {
                     screen { DreamsView() }
-                        .tabItem { Label("Sonhos", systemImage: "bookmark") }
+                        .tabItem { Label(L("Sonhos"), systemImage: "bookmark") }
                         .tag(AppTab.dreams)
                     screen { RhythmView() }
-                        .tabItem { Label("Ritmo", systemImage: "chart.line.uptrend.xyaxis") }
+                        .tabItem { Label(L("Ritmo"), systemImage: "chart.line.uptrend.xyaxis") }
                         .tag(AppTab.rhythm)
                     screen { SettingsView() }
-                        .tabItem { Label("Ajustes", systemImage: "slider.horizontal.3") }
+                        .tabItem { Label(L("Ajustes"), systemImage: "slider.horizontal.3") }
                         .tag(AppTab.settings)
                     Ink.bg.ignoresSafeArea()
-                        .tabItem { Label("Novo sonho", systemImage: "plus") }
+                        .tabItem { Label(L("Novo sonho"), systemImage: "plus") }
                         .tag(AppTab.add)
                 }
             }
@@ -79,7 +96,10 @@ struct RootView: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.9), value: store.toast)
         .preferredColorScheme(ThemeMode(rawValue: themeRaw)?.scheme)
         .overlay {
-            if !tutorialDone {
+            if !introDone && !tutorialDone {
+                IntroView { withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { introDone = true } }
+                    .transition(.opacity)
+            } else if !tutorialDone {
                 TutorialView { withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { tutorialDone = true } }
                     .transition(.opacity)
             }
@@ -148,7 +168,7 @@ struct DreamsView: View {
                     Section {
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Total guardado").font(.system(size: 14)).foregroundStyle(Ink.dim)
+                                Text(L("Total guardado")).font(.system(size: 14)).foregroundStyle(Ink.dim)
                                 CountUp(value: store.totalSaved) { Fmt.eur($0) }
                                     .font(.system(size: 30, weight: .bold)).foregroundStyle(Ink.text)
                                     .animation(.spring(response: 0.7, dampingFraction: 0.9),
@@ -156,7 +176,7 @@ struct DreamsView: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text("Objetivo").font(.system(size: 14)).foregroundStyle(Ink.dim)
+                                Text(L("Objetivo")).font(.system(size: 14)).foregroundStyle(Ink.dim)
                                 Text(Fmt.eur(store.totalTarget))
                                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
                             }
@@ -180,17 +200,17 @@ struct DreamsView: View {
                             Button {
                                 store.contribute(10, to: dream.id)
                                 saveTick += 1
-                            } label: { Label("+10 €", systemImage: "plus.circle.fill") }
+                            } label: { Label(L("+10 €"), systemImage: "plus.circle.fill") }
                             .tint(Ink.blue)
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { store.deleteDream(dream.id) } label: {
-                                Label("Apagar", systemImage: "trash")
+                                Label(L("Apagar"), systemImage: "trash")
                             }
                             Button {
                                 var d = dream; d.archived = true; store.updateDream(d)
                                 store.show("Arquivado — \(dream.name)")
-                            } label: { Label("Arquivar", systemImage: "archivebox") }
+                            } label: { Label(L("Arquivar"), systemImage: "archivebox") }
                             .tint(Color(white: 0.35))
                         }
                         .contextMenu {
@@ -200,10 +220,10 @@ struct DreamsView: View {
                                 }
                             }
                             Divider()
-                            Button("Arquivar", systemImage: "archivebox") {
+                            Button(L("Arquivar"), systemImage: "archivebox") {
                                 var d = dream; d.archived = true; store.updateDream(d)
                             }
-                            Button("Apagar", systemImage: "trash", role: .destructive) {
+                            Button(L("Apagar"), systemImage: "trash", role: .destructive) {
                                 store.deleteDream(dream.id)
                             }
                         }
@@ -221,7 +241,7 @@ struct DreamsView: View {
             }
             .listStyle(.plain)
             .plainList()
-            .navigationTitle("Sonhos")
+            .navigationTitle(L("Sonhos"))
             .navigationDestination(for: UUID.self) { id in
                 DreamDetailView(dreamID: id)
             }
@@ -233,9 +253,9 @@ struct DreamsView: View {
             .overlay {
                 if store.activeDreams.isEmpty {
                     ContentUnavailableView {
-                        Label("Sem sonhos ainda", systemImage: "bookmark")
+                        Label(L("Sem sonhos ainda"), systemImage: "bookmark")
                     } description: {
-                        Text("Toca no + em baixo e guarda o primeiro sonho.")
+                        Text(L("Toca no + em baixo e guarda o primeiro sonho."))
                     }
                 } else if dreams.isEmpty {
                     ContentUnavailableView.search(text: query)
@@ -325,11 +345,11 @@ struct DreamDetailView: View {
                         row("Falta", d.done ? "Nada — conquistado" : Fmt.eur(d.remaining))
                         row("Previsão", forecastText(d))
                         row("Ritmo", rhythmText(d))
-                        row("Categoria", d.category.rawValue)
+                        row(L("Categoria"), L(d.category.rawValue))
                     }
 
                     if !d.done {
-                        Section("Guardar") {
+                        Section(L("Guardar")) {
                             HStack(spacing: 10) {
                                 ForEach([5.0, 10, 20, 50], id: \.self) { v in
                                     Button { save(v, d) } label: {
@@ -346,7 +366,7 @@ struct DreamDetailView: View {
                             .listRowSeparator(.hidden)
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
-                                    Text("Outro valor").font(.system(size: 15)).foregroundStyle(Ink.text)
+                                    Text(L("Outro valor")).font(.system(size: 15)).foregroundStyle(Ink.text)
                                     Spacer()
                                     Text(Fmt.eur(amount))
                                         .font(.mono(17, .bold)).foregroundStyle(Ink.blue)
@@ -355,7 +375,7 @@ struct DreamDetailView: View {
                                 }
                                 Slider(value: $amount, in: 1...max(10, ceil(d.remaining)), step: 1)
                                     .tint(Ink.blue)
-                                    .accessibilityLabel("Valor a guardar")
+                                    .accessibilityLabel(L("Valor a guardar"))
                                 Text(previewText(d))
                                     .font(.system(size: 13)).foregroundStyle(Ink.dim)
                                     .contentTransition(.opacity)
@@ -366,10 +386,10 @@ struct DreamDetailView: View {
                         }
                     }
 
-                    Section("Contribuições") {
+                    Section(L("Contribuições")) {
                         let items = store.state.txs.filter { $0.dreamID == d.id && $0.kind == .save }
                         if items.isEmpty {
-                            Text("Ainda nada guardado.").font(.system(size: 15)).foregroundStyle(Ink.dim)
+                            Text(L("Ainda nada guardado.")).font(.system(size: 15)).foregroundStyle(Ink.dim)
                         } else {
                             ForEach(items.prefix(20)) { tx in
                                 HStack {
@@ -383,14 +403,14 @@ struct DreamDetailView: View {
                                 }
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) { store.deleteTx(tx.id) } label: {
-                                        Label("Apagar", systemImage: "trash")
+                                        Label(L("Apagar"), systemImage: "trash")
                                     }
                                 }
                             }
                         }
                     }
 
-                    Section("Preço") {
+                    Section(L("Preço")) {
                         if d.priceHistory.count > 1 {
                             Chart(d.priceHistory) { point in
                                 LineMark(x: .value("Data", point.date), y: .value("Preço", point.price))
@@ -421,7 +441,7 @@ struct DreamDetailView: View {
                                   systemImage: d.archived ? "tray.and.arrow.up" : "archivebox")
                         }
                         Button(role: .destructive) { confirmDelete = true } label: {
-                            Label("Apagar sonho", systemImage: "trash")
+                            Label(L("Apagar sonho"), systemImage: "trash")
                         }
                     }
                 }
@@ -430,19 +450,19 @@ struct DreamDetailView: View {
                 .navigationTitle(d.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    Button("Editar") { editing = true }
+                    Button(L("Editar")) { editing = true }
                 }
                 .sheet(isPresented: $editing) {
                     EditDreamView(dream: d).environmentObject(store)
                 }
                 .confirmationDialog("Apagar \(d.name)?", isPresented: $confirmDelete,
                                     titleVisibility: .visible) {
-                    Button("Apagar", role: .destructive) {
+                    Button(L("Apagar"), role: .destructive) {
                         store.deleteDream(d.id); dismiss()
                     }
-                    Button("Cancelar", role: .cancel) {}
+                    Button(L("Cancelar"), role: .cancel) {}
                 } message: {
-                    Text("O sonho e o seu histórico desaparecem.")
+                    Text(L("O sonho e o seu histórico desaparecem."))
                 }
                 .sensoryFeedback(.success, trigger: saveTick)
                 .onAppear {
@@ -536,9 +556,9 @@ struct RhythmView: View {
                         .padding(.vertical, 4)
                     }
                 }
-                Section("Guardado por semana") {
+                Section(L("Guardado por semana")) {
                     if lastWeeks.allSatisfy({ $0.1 == 0 }) {
-                        Text("Ainda sem guardados. A primeira barra nasce no primeiro euro.")
+                        Text(L("Ainda sem guardados. A primeira barra nasce no primeiro euro."))
                             .font(.system(size: 15)).foregroundStyle(Ink.dim)
                     } else {
                         Chart(Array(lastWeeks.enumerated()), id: \.offset) { idx, item in
@@ -568,9 +588,9 @@ struct RhythmView: View {
                         .padding(.vertical, 6)
                     }
                 }
-                Section("Cada sonho") {
+                Section(L("Cada sonho")) {
                     if store.activeDreams.isEmpty {
-                        Text("Sem sonhos ainda.").font(.system(size: 15)).foregroundStyle(Ink.dim)
+                        Text(L("Sem sonhos ainda.")).font(.system(size: 15)).foregroundStyle(Ink.dim)
                     } else {
                         ForEach(store.activeDreams) { d in
                             NavigationLink(value: d.id) {
@@ -593,7 +613,7 @@ struct RhythmView: View {
             }
             .listStyle(.insetGrouped)
             .plainList()
-            .navigationTitle("Ritmo")
+            .navigationTitle(L("Ritmo"))
             .navigationDestination(for: UUID.self) { id in
                 DreamDetailView(dreamID: id)
             }
@@ -646,10 +666,10 @@ struct TutorialView: View {
                         HStack(spacing: 10) {
                             Image(systemName: "bookmark.fill").foregroundStyle(Ink.blue)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("O teu sonho").font(.system(size: 15, weight: .semibold))
+                                Text(L("O teu sonho")).font(.system(size: 15, weight: .semibold))
                                 DreamProgress(progress: 0.37)
                             }
-                            Text("+10 €").font(.mono(14, .bold)).foregroundStyle(Ink.blue)
+                            Text(L("+10 €")).font(.mono(14, .bold)).foregroundStyle(Ink.blue)
                                 .opacity(swipeDemo ? 1 : 0.25)
                         }
                         .padding(12)
@@ -665,10 +685,10 @@ struct TutorialView: View {
                             .foregroundStyle(Ink.blue)
                             .frame(width: 44, height: 44)
                             .glassSurface(radius: 999, tinted: true)
-                        Text(bubbles[step].title)
+                        Text(L(bubbles[step].title))
                             .font(.system(size: 20, weight: .bold))
                     }
-                    Text(bubbles[step].text)
+                    Text(L(bubbles[step].text))
                         .font(.system(size: 16)).foregroundStyle(Ink.dim)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
@@ -682,7 +702,7 @@ struct TutorialView: View {
                         }
                         Spacer()
                         if step < bubbles.count - 1 {
-                            Button("Saltar") { finish() }
+                            Button(L("Saltar")) { finish() }
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundStyle(Ink.dim)
                                 .padding(.trailing, 14)
@@ -714,5 +734,93 @@ struct TutorialView: View {
         if step < bubbles.count - 1 {
             withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) { step += 1 }
         } else { finish() }
+    }
+}
+
+// MARK: - Introdução (menu da primeira vez) + ícones alternativos
+
+struct AppIconChoice: Identifiable {
+    var id: String { name ?? "default" }
+    var name: String?          // nil = ícone principal
+    var bg: Color; var bracket: Color; var dot: Color
+    static let all: [AppIconChoice] = [
+        .init(name: nil, bg: .black, bracket: .white, dot: Color(red: 0.16, green: 0.47, blue: 1)),
+        .init(name: "IconBlue", bg: Color(red: 0.16, green: 0.47, blue: 1), bracket: .white, dot: .black),
+        .init(name: "IconWhite", bg: .white, bracket: .black, dot: Color(red: 0.16, green: 0.47, blue: 1)),
+        .init(name: "IconPink", bg: .black, bracket: .white, dot: Color(red: 1, green: 0.25, blue: 0.51)),
+        .init(name: "IconGreen", bg: .black, bracket: .white, dot: Color(red: 0, green: 0.78, blue: 0.33)),
+    ]
+}
+
+struct AppIconPicker: View {
+    @AppStorage("sonha-app-icon") private var selected = ""
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(AppIconChoice.all) { choice in
+                Button {
+                    selected = choice.name ?? ""
+                    UIApplication.shared.setAlternateIconName(choice.name) { _ in }
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(choice.bg)
+                        HStack(spacing: 3) {
+                            Text("[").font(.system(size: 26, weight: .bold)).foregroundStyle(choice.bracket)
+                            Circle().fill(choice.dot).frame(width: 10, height: 10)
+                            Text("]").font(.system(size: 26, weight: .bold)).foregroundStyle(choice.bracket)
+                        }
+                    }
+                    .frame(width: 56, height: 56)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(selected == (choice.name ?? "") ? Ink.blue : Ink.hair,
+                                    lineWidth: selected == (choice.name ?? "") ? 3 : 1)
+                    }
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel(L("Ícone do app"))
+            }
+            Spacer()
+        }
+        .onAppear { selected = UIApplication.shared.alternateIconName ?? "" }
+    }
+}
+
+struct IntroView: View {
+    var finish: () -> Void
+    @AppStorage("sonha-theme") private var themeRaw = ThemeMode.system.rawValue
+    @AppStorage("sonha-glass-style") private var glassRaw = GlassStyle.liquid.rawValue
+    var body: some View {
+        ZStack {
+            Ink.bg.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 22) {
+                Spacer()
+                HStack(spacing: 6) {
+                    Text("[").foregroundStyle(Ink.text)
+                    Circle().fill(Ink.blue).frame(width: 16, height: 16)
+                    Text("]").foregroundStyle(Ink.text)
+                }
+                .font(.system(size: 54, weight: .bold))
+                Text("[Dream]").font(.system(size: 40, weight: .bold)).foregroundStyle(Ink.text)
+                Text(L("Só sonhos, no teu estilo."))
+                    .font(.system(size: 17)).foregroundStyle(Ink.dim)
+                VStack(alignment: .leading, spacing: 14) {
+                    Picker(L("Tema"), selection: $themeRaw) {
+                        ForEach(ThemeMode.allCases) { t in Text(t.label).tag(t.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("Liquid Glass", isOn: Binding(
+                        get: { glassRaw == GlassStyle.liquid.rawValue },
+                        set: { glassRaw = $0 ? GlassStyle.liquid.rawValue : GlassStyle.frosty.rawValue }))
+                    Text(L("Ícone do app")).font(.system(size: 15, weight: .semibold))
+                    AppIconPicker()
+                }
+                .padding(18)
+                .glassSurface(radius: 24)
+                PrimaryButton(title: L("Começar")) { finish() }
+                Spacer()
+            }
+            .padding(.horizontal, 24)
+            .readableWidth()
+        }
     }
 }
