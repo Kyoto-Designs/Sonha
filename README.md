@@ -1,4 +1,4 @@
-# [ Sonha ] 4.0
+# [ Sonha ] 4.1
 
 UI destruída e refeita simples e séria: listas e formulários nativos do
 iOS, preto/branco/azul, só sonhos. Sem cartões de vidro, sem gradientes,

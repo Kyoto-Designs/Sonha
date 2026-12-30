@@ -27,6 +27,7 @@ struct DreamFormView: View {
     @State private var verifiedLink: String? = nil
     @State private var photo: PhotosPickerItem? = nil
     @State private var loaded = false
+    @AppStorage("sonha-theme") private var themeRaw = ThemeMode.system.rawValue
     @FocusState private var focus: Field?
     enum Field: Hashable { case link, name, price, saved, weekly }
 
@@ -196,7 +197,7 @@ struct DreamFormView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(ThemeMode(rawValue: themeRaw)?.scheme)
         .tint(Ink.blue)
     }
 
@@ -299,10 +300,77 @@ struct SettingsView: View {
     @State private var showImport = false
     @State private var xkiroField = ""
     @State private var hasXkiroKey = XkiroKeychain.hasKey
+    @AppStorage("sonha-theme") private var themeRaw = ThemeMode.system.rawValue
+    @AppStorage("sonha-glass-style") private var glassRaw = GlassStyle.liquid.rawValue
+    @AppStorage("sonha-user-accent-hex") private var userAccent = ""
+    @AppStorage("sonha-tutorial-done") private var tutorialDone = false
+    @State private var customAccent = Ink.blue
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Tema", selection: $themeRaw) {
+                        ForEach(ThemeMode.allCases) { t in Text(t.label).tag(t.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("Liquid Glass", isOn: Binding(
+                        get: { glassRaw == GlassStyle.liquid.rawValue },
+                        set: { glassRaw = $0 ? GlassStyle.liquid.rawValue : GlassStyle.frosty.rawValue }))
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles").foregroundStyle(Ink.blue)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(glassRaw == GlassStyle.liquid.rawValue ? "Liquid Glass" : "Frosty Glass")
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(glassRaw == GlassStyle.liquid.rawValue
+                                 ? "Vidro nativo que refrata o fundo e reage ao toque."
+                                 : "Só blur, sem refração. Calmo e bonito também.")
+                                .font(.system(size: 13)).foregroundStyle(Ink.dim)
+                        }
+                        Spacer()
+                        Text("Aa").font(.system(size: 17, weight: .bold))
+                            .frame(width: 52, height: 52)
+                            .glassSurface(radius: 999, tinted: true)
+                    }
+                    .animation(.spring(response: 0.45, dampingFraction: 0.88), value: glassRaw)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Cor de destaque").font(.system(size: 15))
+                        HStack(spacing: 12) {
+                            ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4"], id: \.self) { hex in
+                                Button {
+                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                        userAccent = hex
+                                        if let c = Color(hex: hex) { customAccent = c }
+                                    }
+                                } label: {
+                                    Circle().fill(Color(hex: hex) ?? .blue)
+                                        .frame(width: 34, height: 34)
+                                        .overlay {
+                                            if userAccent == hex {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundStyle(.white)
+                                            }
+                                        }
+                                        .scaleEffect(userAccent == hex ? 1.12 : 1)
+                                }
+                                .buttonStyle(PressScaleStyle())
+                                .accessibilityLabel("Destaque \(hex)")
+                            }
+                            Spacer()
+                            ColorPicker("", selection: $customAccent, supportsOpacity: false)
+                                .labelsHidden()
+                                .onChange(of: customAccent) { _, c in userAccent = c.hexString }
+                                .accessibilityLabel("Cor personalizada")
+                        }
+                    }
+                    Button("Ver tutorial outra vez") { tutorialDone = false }
+                } header: {
+                    Text("Estilo")
+                } footer: {
+                    Text("O fundo de blobs segue a tua cor e acende com o progresso. Em iOS anterior ao 26, Liquid Glass cai para blur.")
+                }
+
                 Section("Avisos") {
                     Toggle("Notificações de progresso", isOn: Binding(
                         get: { store.state.notificationsEnabled },
@@ -419,9 +487,9 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("[ Sonha ] 4.0")
+                    Text("[ Sonha ] 4.1")
                         .font(.system(size: 14, weight: .semibold))
-                    Text("Preto, branco e azul. Só sonhos.")
+                    Text("Só sonhos, no teu estilo.")
                         .font(.system(size: 13)).foregroundStyle(Ink.dim)
                 }
             }

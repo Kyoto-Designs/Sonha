@@ -1,21 +1,80 @@
 import SwiftUI
 
-// [ Sonha ] 4.0 — simples e sério.
-// Preto, branco e azul. Sem vidro decorativo, sem gradientes, sem espetáculo:
-// a única Liquid Glass é a tab bar nativa da Apple. O resto é lista nativa,
-// texto claro e feedback imediato (toque, swipe, haptic, número a contar).
+// [ Sonha ] 4.1 — simples e sério, com vida.
+// Base aprovada da 4.0 (lista nativa + tab bar Liquid Glass da Apple) +
+// fundo de blobs reativo, vidro nos elementos certos e estilo da pessoa:
+// Liquid Glass nativo ou Frosty Glass (só blur), highlight e tema à escolha.
+enum GlassStyle: String, CaseIterable, Identifiable {
+    case liquid, frosty
+    var id: String { rawValue }
+    var label: String { self == .liquid ? "Liquid Glass" : "Frosty Glass" }
+}
+enum ThemeMode: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var label: String {
+        switch self { case .system: return "Sistema"; case .light: return "Claro"; case .dark: return "Escuro" }
+    }
+    var scheme: ColorScheme? {
+        switch self { case .system: return nil; case .light: return .light; case .dark: return .dark }
+    }
+}
 enum Ink {
-    static let bg = Color.black
-    static let surface = Color.white.opacity(0.07)
-    static let text = Color.white
-    static let dim = Color.white.opacity(0.62)
-    static let faint = Color.white.opacity(0.40)
-    static let hair = Color.white.opacity(0.14)
-    /// Azul de destaque — pode mudar por OTA (/config ui.accentHex).
+    // Cores adaptativas: seguem o tema (sistema/claro/escuro) sem ifs nas telas.
+    static let bg = Color(UIColor { $0.userInterfaceStyle == .dark ? .black : .white })
+    static let surface = Color(UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.07)
+                                       : UIColor.black.withAlphaComponent(0.05) })
+    static let text = Color(UIColor { $0.userInterfaceStyle == .dark ? .white : .black })
+    static let dim = Color(UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.62)
+                                       : UIColor.black.withAlphaComponent(0.58) })
+    static let faint = Color(UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.40)
+                                       : UIColor.black.withAlphaComponent(0.38) })
+    static let hair = Color(UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.14)
+                                       : UIColor.black.withAlphaComponent(0.12) })
+    /// Highlight: escolha da pessoa ganha; senão OTA; senão azul #2979FF.
     static var blue: Color {
+        if let hex = UserDefaults.standard.string(forKey: "sonha-user-accent-hex"),
+           let c = Color(hex: hex) { return c }
         if let hex = UserDefaults.standard.string(forKey: "sonha-accent-hex"),
            let c = Color(hex: hex) { return c }
-        return Color(red: 0.16, green: 0.47, blue: 1.0) // #2979FF
+        return Color(red: 0.16, green: 0.47, blue: 1.0)
+    }
+}
+
+/// Superfície de vidro no estilo escolhido em Ajustes.
+/// Liquid = glassEffect nativo iOS 26 (refrata, reage ao toque);
+/// Frosty = só blur (material) — bonito também, sem refração.
+/// Em iOS < 26 o Liquid cai para material (o sistema não tem o efeito).
+struct GlassSurface: ViewModifier {
+    @AppStorage("sonha-glass-style") private var styleRaw = GlassStyle.liquid.rawValue
+    var radius: CGFloat = 18
+    var tinted: Bool = false
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if styleRaw == GlassStyle.liquid.rawValue {
+            if #available(iOS 26.0, *) {
+                if tinted {
+                    content.glassEffect(.regular.tint(Ink.blue.opacity(0.55)).interactive(), in: shape)
+                } else {
+                    content.glassEffect(.regular.interactive(), in: shape)
+                }
+            } else {
+                content.background(.ultraThinMaterial, in: shape)
+                    .overlay { shape.stroke(Ink.hair, lineWidth: 1) }
+            }
+        } else {
+            content.background(.ultraThinMaterial, in: shape)
+                .overlay { shape.stroke(Ink.hair, lineWidth: 1) }
+        }
+    }
+}
+extension View {
+    func glassSurface(radius: CGFloat = 18, tinted: Bool = false) -> some View {
+        modifier(GlassSurface(radius: radius, tinted: tinted))
     }
 }
 
@@ -36,19 +95,50 @@ struct CountUp: View, Animatable {
     var body: some View { Text(format(value)) }
 }
 
-/// Fundo: preto puro. Só um brilho azul mínimo em baixo para a tab bar
-/// de vidro da Apple ter o que refratar.
+/// Fundo vivo: blobs de gradiente desfocados a derivar devagar.
+/// Reativo: crescem/acendem com o progresso total e seguem o highlight.
+/// É isto que o Liquid Glass refrata — sem fundo vivo, vidro não se vê.
 struct SonhaBackground: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("sonha-user-accent-hex") private var userAccent = ""
+    @AppStorage("sonha-accent-hex") private var otaAccent = ""
+    private var energy: Double {
+        guard store.totalTarget > 0 else { return 0.25 }
+        return 0.25 + 0.75 * min(1, store.totalSaved / store.totalTarget)
+    }
     var body: some View {
-        ZStack {
-            Ink.bg
-            RadialGradient(colors: [Ink.blue.opacity(0.10), .clear],
-                           center: UnitPoint(x: 0.5, y: 1.08),
-                           startRadius: 0, endRadius: 380)
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            TimelineView(.animation(minimumInterval: reduceMotion ? 3600 : 1.0 / 20.0)) { ctx in
+                let t = reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate
+                ZStack {
+                    Ink.bg
+                    blob(color: Ink.blue, size: w * (0.85 + 0.25 * energy),
+                         x: w * (0.18 + 0.10 * sin(t / 9)),
+                         y: h * (0.16 + 0.06 * cos(t / 11)))
+                    blob(color: Color(red: 0.55, green: 0.30, blue: 1.0), size: w * 0.75,
+                         x: w * (0.88 + 0.08 * cos(t / 13)),
+                         y: h * (0.42 + 0.08 * sin(t / 10)))
+                    blob(color: Color(red: 0.10, green: 0.85, blue: 0.95), size: w * (0.65 + 0.2 * energy),
+                         x: w * (0.30 + 0.12 * cos(t / 15)),
+                         y: h * (0.86 + 0.05 * sin(t / 12)))
+                }
+            }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+    private func blob(color: Color, size: CGFloat, x: CGFloat, y: CGFloat) -> some View {
+        Circle()
+            .fill(RadialGradient(colors: [color.opacity(scheme == .dark ? 0.34 * energy + 0.10 : 0.26),
+                                         color.opacity(0)],
+                                 center: .center, startRadius: 0, endRadius: size / 2))
+            .frame(width: size, height: size)
+            .blur(radius: 42)
+            .position(x: x, y: y)
     }
 }
 
@@ -88,7 +178,7 @@ struct DreamImage: View {
     }
     private var placeholder: some View {
         ZStack {
-            Color.white.opacity(0.08)
+            Ink.surface
             Text(String(dream.name.prefix(1)).uppercased())
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Ink.dim)
@@ -119,8 +209,7 @@ struct ToastView: View {
                 .lineLimit(2)
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
-        .background(Color(white: 0.14), in: Capsule())
-        .overlay { Capsule().stroke(Ink.hair, lineWidth: 1) }
+        .glassSurface(radius: 999)
         .padding(.horizontal, 20)
         .padding(.bottom, 92)
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -149,7 +238,7 @@ struct PrimaryButton: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(enabled ? Ink.blue : Color.white.opacity(0.14),
+                .background(enabled ? Ink.blue : Ink.surface,
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
@@ -176,5 +265,15 @@ extension Color {
         self.init(red: Double((v >> 16) & 0xff) / 255,
                   green: Double((v >> 8) & 0xff) / 255,
                   blue: Double(v & 0xff) / 255)
+    }
+}
+
+extension Color {
+    var hexString: String {
+        let ui = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02X%02X%02X",
+                      Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
     }
 }

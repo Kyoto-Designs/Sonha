@@ -12,6 +12,10 @@ struct RootView: View {
     @EnvironmentObject var store: Store
     @State private var tab: AppTab = .dreams
     @State private var creating = false
+    @AppStorage("sonha-theme") private var themeRaw = ThemeMode.system.rawValue
+    @AppStorage("sonha-glass-style") private var glassRaw = GlassStyle.liquid.rawValue
+    @AppStorage("sonha-user-accent-hex") private var userAccent = ""
+    @AppStorage("sonha-tutorial-done") private var tutorialDone = false
 
     private var selection: Binding<AppTab> {
         Binding(get: { tab },
@@ -32,7 +36,7 @@ struct RootView: View {
                         screen { SettingsView() }
                     }
                     Tab("Novo sonho", systemImage: "plus", value: AppTab.add, role: .search) {
-                        Color.black.ignoresSafeArea()
+                        Ink.bg.ignoresSafeArea()
                     }
                 }
                 .tabBarMinimizeBehavior(.onScrollDown)
@@ -48,7 +52,7 @@ struct RootView: View {
                         screen { SettingsView() }
                     }
                     Tab("Novo sonho", systemImage: "plus", value: AppTab.add) {
-                        Color.black.ignoresSafeArea()
+                        Ink.bg.ignoresSafeArea()
                     }
                 }
             } else {
@@ -62,7 +66,7 @@ struct RootView: View {
                     screen { SettingsView() }
                         .tabItem { Label("Ajustes", systemImage: "slider.horizontal.3") }
                         .tag(AppTab.settings)
-                    Color.black.ignoresSafeArea()
+                    Ink.bg.ignoresSafeArea()
                         .tabItem { Label("Novo sonho", systemImage: "plus") }
                         .tag(AppTab.add)
                 }
@@ -73,7 +77,13 @@ struct RootView: View {
             if let toast = store.toast { ToastView(text: toast) }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.9), value: store.toast)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(ThemeMode(rawValue: themeRaw)?.scheme)
+        .overlay {
+            if !tutorialDone {
+                TutorialView { withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { tutorialDone = true } }
+                    .transition(.opacity)
+            }
+        }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .sensoryFeedback(.selection, trigger: tab)
         .sheet(isPresented: $creating) { CreateDreamView().environmentObject(store) }
@@ -151,7 +161,8 @@ struct DreamsView: View {
                                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
                             }
                         }
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 16).padding(.vertical, 14)
+                        .glassSurface(radius: 20)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .accessibilityElement()
@@ -205,10 +216,6 @@ struct DreamsView: View {
                                 store.state.dreams[k].priority = idx
                             }
                         }
-                    }
-                } footer: {
-                    if !dreams.isEmpty {
-                        Text("Desliza um sonho para a direita para guardar 10 €. Mantém premido para mais opções. Puxa a lista para atualizar preços.")
                     }
                 }
             }
@@ -266,7 +273,8 @@ struct DreamRow: View {
                 DreamProgress(progress: dream.progress)
             }
         }
-        .padding(.vertical, 5)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .glassSurface(radius: 18)
         .accessibilityElement()
         .accessibilityLabel("\(dream.name), \(Int(dream.progress * 100)) por cento, \(Fmt.eur(dream.saved)) de \(Fmt.eur(dream.target))")
     }
@@ -329,8 +337,7 @@ struct DreamDetailView: View {
                                             .font(.system(size: 16, weight: .semibold))
                                             .foregroundStyle(Ink.text)
                                             .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                            .background(Ink.surface,
-                                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .glassSurface(radius: 12)
                                     }
                                     .buttonStyle(PressScaleStyle())
                                     .accessibilityLabel("Guardar \(Int(v)) euros agora")
@@ -607,5 +614,105 @@ struct RhythmView: View {
             return "Ao teu ritmo: \(Fmt.date(date)) · faltam \(Fmt.eur(d.remaining))"
         }
         return "Faltam \(Fmt.eur(d.remaining))"
+    }
+}
+
+// MARK: - Mini tutorial (bolhas de vidro, só na primeira vez)
+
+struct TutorialView: View {
+    var finish: () -> Void
+    @State private var step = 0
+    @State private var swipeDemo = false
+    private struct Bubble { var icon: String; var title: String; var text: String }
+    private let bubbles = [
+        Bubble(icon: "hand.draw", title: "Desliza para guardar",
+               text: "Desliza um sonho para a direita: guardas 10 € na hora. Mantém premido para 5, 10, 20 ou 50 €."),
+        Bubble(icon: "plus.circle", title: "Novo sonho no +",
+               text: "Toca no + e cola o link do produto: nome, foto e preço verificado entram sozinhos. Sem evidência, nada é inventado."),
+        Bubble(icon: "arrow.down.circle", title: "Puxa para atualizar",
+               text: "Puxa a lista para baixo e os preços dos links atualizam — só se voltarem a verificar."),
+        Bubble(icon: "paintpalette", title: "O estilo é teu",
+               text: "Em Ajustes escolhes Liquid Glass ou Frosty Glass, a cor de destaque e tema claro, escuro ou do sistema."),
+    ]
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.35).ignoresSafeArea()
+                .onTapGesture { advance() }
+            VStack {
+                Spacer()
+                VStack(alignment: .leading, spacing: 14) {
+                    // mini demo: linha a deslizar sozinha no passo 1
+                    if step == 0 {
+                        HStack(spacing: 10) {
+                            Image(systemName: "bookmark.fill").foregroundStyle(Ink.blue)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("O teu sonho").font(.system(size: 15, weight: .semibold))
+                                DreamProgress(progress: 0.37)
+                            }
+                            Text("+10 €").font(.mono(14, .bold)).foregroundStyle(Ink.blue)
+                                .opacity(swipeDemo ? 1 : 0.25)
+                        }
+                        .padding(12)
+                        .glassSurface(radius: 16)
+                        .offset(x: swipeDemo ? 26 : 0)
+                        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+                                   value: swipeDemo)
+                        .onAppear { swipeDemo = true }
+                    }
+                    HStack(spacing: 10) {
+                        Image(systemName: bubbles[step].icon)
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(Ink.blue)
+                            .frame(width: 44, height: 44)
+                            .glassSurface(radius: 999, tinted: true)
+                        Text(bubbles[step].title)
+                            .font(.system(size: 20, weight: .bold))
+                    }
+                    Text(bubbles[step].text)
+                        .font(.system(size: 16)).foregroundStyle(Ink.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        HStack(spacing: 6) {
+                            ForEach(bubbles.indices, id: \.self) { i in
+                                Capsule()
+                                    .fill(i == step ? Ink.blue : Ink.hair)
+                                    .frame(width: i == step ? 22 : 7, height: 7)
+                                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: step)
+                            }
+                        }
+                        Spacer()
+                        if step < bubbles.count - 1 {
+                            Button("Saltar") { finish() }
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(Ink.dim)
+                                .padding(.trailing, 14)
+                        }
+                        Button(step == bubbles.count - 1 ? "Começar" : "Seguinte") { advance() }
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 20).padding(.vertical, 11)
+                            .glassSurface(radius: 999, tinted: true)
+                            .buttonStyle(PressScaleStyle())
+                    }
+                }
+                .padding(22)
+                .glassSurface(radius: 28)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 104)
+                .id(step)
+                .transition(.asymmetric(
+                    insertion: .move(edge: .bottom).combined(with: .opacity)
+                        .combined(with: .scale(scale: 0.94, anchor: .bottom)),
+                    removal: .opacity))
+            }
+        }
+        .sensoryFeedback(.selection, trigger: step)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tutorial, passo \(step + 1) de \(bubbles.count): \(bubbles[step].title)")
+    }
+    private func advance() {
+        if step < bubbles.count - 1 {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) { step += 1 }
+        } else { finish() }
     }
 }
