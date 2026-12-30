@@ -368,7 +368,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Estilo")
                 } footer: {
-                    Text("O fundo de blobs segue a tua cor e acende com o progresso. Em iOS anterior ao 26, Liquid Glass cai para blur.")
+                    Text("Em iOS anterior ao 26, Liquid Glass cai para blur.")
                 }
 
                 Section("Avisos") {

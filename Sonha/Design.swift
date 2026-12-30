@@ -1,8 +1,8 @@
 import SwiftUI
 
-// [ Sonha ] 4.1 — simples e sério, com vida.
+// [ Sonha ] 4.1.1 — simples e sério, com vida.
 // Base aprovada da 4.0 (lista nativa + tab bar Liquid Glass da Apple) +
-// fundo de blobs reativo, vidro nos elementos certos e estilo da pessoa:
+// vidro nos elementos certos e estilo da pessoa (sem blobs, a pedido):
 // Liquid Glass nativo ou Frosty Glass (só blur), highlight e tema à escolha.
 enum GlassStyle: String, CaseIterable, Identifiable {
     case liquid, frosty
@@ -95,50 +95,13 @@ struct CountUp: View, Animatable {
     var body: some View { Text(format(value)) }
 }
 
-/// Fundo vivo: blobs de gradiente desfocados a derivar devagar.
-/// Reativo: crescem/acendem com o progresso total e seguem o highlight.
-/// É isto que o Liquid Glass refrata — sem fundo vivo, vidro não se vê.
+/// Fundo simples: preto/branco puro conforme o tema (blobs removidos na 4.1.1).
 struct SonhaBackground: View {
-    @EnvironmentObject var store: Store
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("sonha-user-accent-hex") private var userAccent = ""
-    @AppStorage("sonha-accent-hex") private var otaAccent = ""
-    private var energy: Double {
-        guard store.totalTarget > 0 else { return 0.25 }
-        return 0.25 + 0.75 * min(1, store.totalSaved / store.totalTarget)
-    }
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            TimelineView(.animation(minimumInterval: reduceMotion ? 3600 : 1.0 / 20.0)) { ctx in
-                let t = reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate
-                ZStack {
-                    Ink.bg
-                    blob(color: Ink.blue, size: w * (0.85 + 0.25 * energy),
-                         x: w * (0.18 + 0.10 * sin(t / 9)),
-                         y: h * (0.16 + 0.06 * cos(t / 11)))
-                    blob(color: Color(red: 0.55, green: 0.30, blue: 1.0), size: w * 0.75,
-                         x: w * (0.88 + 0.08 * cos(t / 13)),
-                         y: h * (0.42 + 0.08 * sin(t / 10)))
-                    blob(color: Color(red: 0.10, green: 0.85, blue: 0.95), size: w * (0.65 + 0.2 * energy),
-                         x: w * (0.30 + 0.12 * cos(t / 15)),
-                         y: h * (0.86 + 0.05 * sin(t / 12)))
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-    private func blob(color: Color, size: CGFloat, x: CGFloat, y: CGFloat) -> some View {
-        Circle()
-            .fill(RadialGradient(colors: [color.opacity(scheme == .dark ? 0.34 * energy + 0.10 : 0.26),
-                                         color.opacity(0)],
-                                 center: .center, startRadius: 0, endRadius: size / 2))
-            .frame(width: size, height: size)
-            .blur(radius: 42)
-            .position(x: x, y: y)
+        Ink.bg
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

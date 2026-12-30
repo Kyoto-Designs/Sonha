@@ -1,4 +1,4 @@
-# [ Sonha ] 4.1
+# [ Sonha ] 4.1.1
 
 UI destruída e refeita simples e séria: listas e formulários nativos do
 iOS, preto/branco/azul, só sonhos. Sem cartões de vidro, sem gradientes,
@@ -14,4 +14,4 @@ Preço só com evidência verificada (/price estrito → /price/ai xkiro :free
 com key no Keychain; refresh /price/watch com regra guardada), nunca
 inventado. OTA /config Cloudflare para coisas simples sem IPA novo.
 
-Build 4.1 (9): tutorial, blobs, estilos.
+Build 4.1.1 (10): blobs removidos; resto da 4.1 intacto.
