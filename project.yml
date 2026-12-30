@@ -80,7 +80,6 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        UIUserInterfaceStyle: Dark
         NSFaceIDUsageDescription: "Desbloquear o Sonha"
         CFBundleURLTypes:
           - CFBundleURLName: com.kyoto.sonha
