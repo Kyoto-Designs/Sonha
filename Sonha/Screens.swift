@@ -300,7 +300,7 @@ struct DreamsListSection: View {
                              isFirst: dream.id == dreams.first?.id,
                              saveTick: $saveTick)
             }
-            rows.moveDisabled(moveDisabled).onMove(perform: onMove)
+            rows.onMove(perform: onMove).moveDisabled(moveDisabled)
         }
     }
 }
