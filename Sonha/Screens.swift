@@ -1,60 +1,85 @@
 import SwiftUI
 import Charts
 
-enum Tab: CaseIterable { case dreams, rhythm, settings }
+enum AppTab: CaseIterable { case dreams, rhythm, settings, add }
 
+/// Navegação 100% nativa da Apple: TabView do sistema.
+/// No iOS 26 a tab bar é Liquid Glass flutuante de verdade (a da Apple,
+/// não uma imitação custom) e o "+" usa o papel .search, que o sistema
+/// desenha como botão circular de vidro separado à direita — igual ao
+/// esboço. Tocar no "+" não troca de tela: abre a criação e fica onde está.
+/// iOS 18–25: mesma TabView nativa (sem o papel separado).
+/// iOS 17: TabView clássica com tabItem. Zero barra custom em qualquer iOS.
 struct RootView: View {
     @EnvironmentObject var store: Store
-    @State private var tab: Tab = .dreams
+    @State private var tab: AppTab = .dreams
     @State private var creating = false
     @State private var selected: Dream? = nil
-    @Namespace private var barNS
+
+    /// Seleção que intercepta o "+": abre a folha, nunca muda de aba.
+    private var selection: Binding<AppTab> {
+        Binding(get: { tab },
+                set: { if $0 == .add { creating = true } else { tab = $0 } })
+    }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            SonhaBackground()
-            Group {
-                switch tab {
-                case .dreams: DreamsView { selected = $0 }
-                case .rhythm: RhythmView { selected = $0 }
-                case .settings: SettingsView()
+        Group {
+            if #available(iOS 26.0, *) {
+                TabView(selection: selection) {
+                    Tab("Sonhos", systemImage: "bookmark", value: AppTab.dreams) {
+                        screen { DreamsView { selected = $0 } }
+                    }
+                    Tab("Ritmo", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.rhythm) {
+                        screen { RhythmView { selected = $0 } }
+                    }
+                    Tab("Ajustes", systemImage: "slider.horizontal.3", value: AppTab.settings) {
+                        screen { SettingsView() }
+                    }
+                    // Papel .search = botão circular de vidro separado (iOS 26).
+                    Tab("Novo sonho", systemImage: "plus", value: AppTab.add, role: .search) {
+                        Color.black.ignoresSafeArea()
+                    }
+                }
+                .tabBarMinimizeBehavior(.onScrollDown)
+            } else if #available(iOS 18.0, *) {
+                TabView(selection: selection) {
+                    Tab("Sonhos", systemImage: "bookmark", value: AppTab.dreams) {
+                        screen { DreamsView { selected = $0 } }
+                    }
+                    Tab("Ritmo", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.rhythm) {
+                        screen { RhythmView { selected = $0 } }
+                    }
+                    Tab("Ajustes", systemImage: "slider.horizontal.3", value: AppTab.settings) {
+                        screen { SettingsView() }
+                    }
+                    Tab("Novo sonho", systemImage: "plus", value: AppTab.add) {
+                        Color.black.ignoresSafeArea()
+                    }
+                }
+            } else {
+                TabView(selection: selection) {
+                    screen { DreamsView { selected = $0 } }
+                        .tabItem { Label("Sonhos", systemImage: "bookmark") }
+                        .tag(AppTab.dreams)
+                    screen { RhythmView { selected = $0 } }
+                        .tabItem { Label("Ritmo", systemImage: "chart.line.uptrend.xyaxis") }
+                        .tag(AppTab.rhythm)
+                    screen { SettingsView() }
+                        .tabItem { Label("Ajustes", systemImage: "slider.horizontal.3") }
+                        .tag(AppTab.settings)
+                    Color.black.ignoresSafeArea()
+                        .tabItem { Label("Novo sonho", systemImage: "plus") }
+                        .tag(AppTab.add)
                 }
             }
-            .transition(.opacity)
-            .animation(.easeInOut(duration: 0.25), value: tab)
-
-            // Container iOS 26: nav e + são um só sistema de vidro e
-            // morfam um para o outro ao deformar no toque (spacing logo
-            // abaixo do gap: distintos em repouso, sem ponte permanente).
-            LiquidGlassGroup(spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                HStack(spacing: 6) {
-                    tabButton(.dreams, "bookmark", "Sonhos")
-                    tabButton(.rhythm, "chart.line.uptrend.xyaxis", "Ritmo")
-                    tabButton(.settings, "slider.horizontal.3", "Ajustes")
-                }
-                .padding(6)
-                .floatingGlass()
-
-                Button { creating = true } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 23, weight: .bold))
-                        .foregroundStyle(Ink.text)
-                        .shadow(color: Ink.blue.opacity(0.8), radius: 6)
-                        .frame(width: 60, height: 60)
-                        .liquidGlass(in: Circle(), tint: Ink.blue, elevated: true)
-                }
-                .buttonStyle(PressScaleStyle())
-                .accessibilityLabel("Novo sonho")
-            }
-            }
-            .padding(.bottom, 14)
-            .sensoryFeedback(.selection, trigger: tab)
-
+        }
+        .tint(Ink.blue)
+        .overlay(alignment: .bottom) {
             if let toast = store.toast { ToastView(text: toast) }
         }
         .preferredColorScheme(.dark)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .sensoryFeedback(.selection, trigger: tab)
         .sheet(isPresented: $creating) { CreateDreamView().environmentObject(store) }
         .fullScreenCover(item: $selected) { dream in
             DreamPreviewView(dreamID: dream.id).environmentObject(store)
@@ -62,35 +87,8 @@ struct RootView: View {
         .task { await refreshPrices() }
     }
 
-    private func tabButton(_ t: Tab, _ icon: String, _ label: String) -> some View {
-        Button {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { tab = t }
-        } label: {
-            Image(systemName: icon)
-                .font(.system(size: 19, weight: tab == t ? .semibold : .medium))
-                .foregroundStyle(tab == t ? Ink.text : Ink.dim)
-                .frame(width: 54, height: 46)
-                .background {
-                    if tab == t {
-                        // Pill azul em gradiente com aresta specular: morfa
-                        // entre tabs (matchedGeometry) dentro do vidro da nav.
-                        Capsule()
-                            .fill(LinearGradient(colors: [Ink.blueLight, Ink.blue],
-                                                 startPoint: .topLeading,
-                                                 endPoint: .bottomTrailing))
-                            .overlay(Capsule().stroke(
-                                LinearGradient(colors: [Color.white.opacity(0.6),
-                                                        Color.white.opacity(0.08)],
-                                               startPoint: .top, endPoint: .bottom),
-                                lineWidth: 1))
-                            .shadow(color: Ink.blue.opacity(0.55), radius: 9, y: 3)
-                            .matchedGeometryEffect(id: "tabPill", in: barNS)
-                    }
-                }
-        }
-        .buttonStyle(PressScaleStyle())
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(tab == t ? .isSelected : [])
+    private func screen<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ZStack { SonhaBackground(); content() }
     }
 
     private func refreshPrices() async {
@@ -170,7 +168,7 @@ struct DreamsView: View {
                     .padding(.top, 22)
                     if store.activeDreams.count <= 2 { nextMilestone }
                 }
-                Spacer(minLength: 148)
+                Spacer(minLength: 32)
             }
             .padding(.horizontal, 22)
             .padding(.top, 18)
@@ -679,7 +677,7 @@ struct RhythmView: View {
                             .font(.system(size: 14)).foregroundStyle(Ink.dim)
                     }
                 }
-                Spacer(minLength: 148)
+                Spacer(minLength: 32)
             }
             .padding(.horizontal, 22).padding(.top, 18)
             .readableWidth()

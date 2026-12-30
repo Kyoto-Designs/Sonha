@@ -1,6 +1,6 @@
 import SwiftUI
 
-// [ Sonha ] 3.2 — preto puro, branco, azul elétrico. Só sonhos.
+// [ Sonha ] 3.3 — preto puro, branco, azul elétrico. Só sonhos.
 // Cada animação tem significado: entrada, progresso, conquista. Nada de espetáculo vazio.
 enum Ink {
     static let bg = Color.black
@@ -60,15 +60,11 @@ struct SonhaBackground: View {
     var body: some View {
         ZStack {
             Ink.bg
-            RadialGradient(colors: [Ink.blue.opacity(0.20), .clear],
-                           center: UnitPoint(x: 0.88, y: -0.04),
-                           startRadius: 0, endRadius: 430)
-            RadialGradient(colors: [Ink.blue.opacity(0.15), .clear],
-                           center: UnitPoint(x: 0.08, y: 1.04),
-                           startRadius: 0, endRadius: 400)
-            RadialGradient(colors: [Color.white.opacity(0.05), .clear],
-                           center: UnitPoint(x: 0.5, y: 0.0),
-                           startRadius: 0, endRadius: 320)
+            // Um único brilho azul, bem baixo: só para a tab bar de vidro
+            // da Apple ter o que refratar. O resto é preto puro.
+            RadialGradient(colors: [Ink.blue.opacity(0.13), .clear],
+                           center: UnitPoint(x: 0.5, y: 1.05),
+                           startRadius: 0, endRadius: 420)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -284,10 +280,6 @@ extension View {
     func liquidGlassCapsule(tint: Color? = nil, interactive: Bool = true,
                             glow: Bool = true) -> some View {
         liquidGlass(in: Capsule(), tint: tint, interactive: interactive, glow: glow)
-    }
-    /// Barra flutuante (navegação): vidro interativo com sombra no fallback.
-    func floatingGlass() -> some View {
-        liquidGlass(in: Capsule(), interactive: true, elevated: true)
     }
 }
 

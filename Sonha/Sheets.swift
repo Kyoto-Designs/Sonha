@@ -518,7 +518,7 @@ struct SettingsView: View {
                     Text("[ Sonha ] 3.2 · preto, branco e azul · só sonhos 🖤")
                         .font(.mono(12)).foregroundStyle(Ink.faint)
                 }
-                Spacer(minLength: 148)
+                Spacer(minLength: 32)
             }
             .padding(.horizontal, 22).padding(.top, 18)
             .readableWidth()

@@ -1,4 +1,4 @@
-# [ Sonha ] 3.2
+# [ Sonha ] 3.3
 
 Refinamento 8.8: home com transição imagem→conteúdo e próximo marco,
 Ritmo editorial adaptativo ("You're building momentum."), Ajustes sem UUID
@@ -18,3 +18,5 @@ sheen no fallback iOS < 26 (tint translúcido, já não cor sólida), toast e ch
 de evidência em vidro azul. Preto/branco/azul, só sonhos.
 
 <!-- 3.2 retrigger -->
+
+3.3: navegação 100% nativa Apple (TabView; iOS 26 Liquid Glass flutuante + botão + circular separado via papel .search), barra custom removida, fundo preto mais minimalista.
