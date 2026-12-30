@@ -213,29 +213,29 @@ struct DreamsView: View {
                 }
 
                 Section {
-                    ForEach(Array(dreams.enumerated()), id: \.element.id) { index, dream in
-                        NavigationLink(value: dream.id) {
-                            DreamRow(dream: dream)
-                                .anchorPreference(key: CoachAnchorKey.self, value: .bounds) {
-                                    index == 0 ? ["row": $0] : [:]
+                    ForEach(Array(dreams.enumerated()), id: \.element.id) { pair in
+                        NavigationLink(value: pair.element.id) {
+                            DreamRow(dream: pair.element)
+                                .anchorPreference(key: CoachAnchorKey.self, value: .bounds) { anchor -> [String: Anchor<CGRect>] in
+                                    pair.offset == 0 ? ["row": anchor] : [:]
                                 }
                         }
                         .listRowBackground(Color.clear)
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             Button {
-                                store.contribute(10, to: dream.id)
+                                store.contribute(10, to: pair.element.id)
                                 saveTick += 1
                             } label: { Label("+\(Fmt.eur(10))", systemImage: "plus.circle.fill") }
                             .tint(Ink.blue)
                         }
                         .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { store.deleteDream(dream.id) } label: {
+                            Button(role: .destructive) { store.deleteDream(pair.element.id) } label: {
                                 Label(L("Apagar"), systemImage: "trash")
                             }
                             Button {
-                                var d = dream; d.archived = true; store.updateDream(d)
-                                store.show(Lf("Arquivado — %@", dream.name), undo: {
-                                    var x = dream; x.archived = false
+                                var d = pair.element; d.archived = true; store.updateDream(d)
+                                store.show(Lf("Arquivado — %@", pair.element.name), undo: {
+                                    var x = pair.element; x.archived = false
                                     store.updateDream(x)
                                 })
                             } label: { Label(L("Arquivar"), systemImage: "archivebox") }
@@ -244,15 +244,15 @@ struct DreamsView: View {
                         .contextMenu {
                             ForEach([5.0, 10, 20, 50], id: \.self) { v in
                                 Button(Lf("Guardar %@", Fmt.eur(v)), systemImage: "plus.circle") {
-                                    store.contribute(v, to: dream.id); saveTick += 1
+                                    store.contribute(v, to: pair.element.id); saveTick += 1
                                 }
                             }
                             Divider()
                             Button(L("Arquivar"), systemImage: "archivebox") {
-                                var d = dream; d.archived = true; store.updateDream(d)
+                                var d = pair.element; d.archived = true; store.updateDream(d)
                             }
                             Button(L("Apagar"), systemImage: "trash", role: .destructive) {
-                                store.deleteDream(dream.id)
+                                store.deleteDream(pair.element.id)
                             }
                         }
                     }
@@ -639,15 +639,15 @@ struct RhythmView: View {
                         Text(L("Ainda sem guardados. A primeira barra nasce no primeiro euro."))
                             .font(.system(size: 15)).foregroundStyle(Ink.dim)
                     } else {
-                        Chart(Array(lastWeeks.enumerated()), id: \.offset) { idx, item in
-                            BarMark(x: .value(L("Semana"), item.0), y: .value("€", item.1),
+                        Chart(Array(lastWeeks.enumerated()), id: \.offset) { pair in
+                            BarMark(x: .value(L("Semana"), pair.element.0), y: .value("€", pair.element.1),
                                     width: .ratio(0.55))
-                                .foregroundStyle(idx == lastWeeks.count - 1
+                                .foregroundStyle(pair.offset == lastWeeks.count - 1
                                                  ? Ink.blue : Ink.blue.opacity(0.35))
                                 .cornerRadius(4)
                                 .annotation(position: .top, spacing: 4) {
-                                    if idx == lastWeeks.count - 1 && item.1 > 0 {
-                                        Text(Fmt.eur(item.1)).font(.mono(11, .bold))
+                                    if pair.offset == lastWeeks.count - 1 && pair.element.1 > 0 {
+                                        Text(Fmt.eur(pair.element.1)).font(.mono(11, .bold))
                                             .foregroundStyle(Ink.text)
                                     }
                                 }
@@ -816,18 +816,18 @@ struct TutorialView: View {
 
     private func targetRect(in geo: GeometryProxy) -> CGRect {
         let w = geo.size.width, h = geo.size.height
-        switch bubbles[step].target {
-        case "add":      // botão + circular da tab bar nativa
+        let target = bubbles[step].target
+        if target == "add" {      // botão + circular da tab bar nativa
             return CGRect(x: w - 68, y: h - 86, width: 52, height: 52)
-        case "settings": // separador Ajustes da tab bar nativa
-            return CGRect(x: w * 0.66 - 30, y: h - 86, width: 60, height: 52)
-        default:
-            if let anchor = anchors[bubbles[step].target] {
-                return geo[anchor]
-            }
-            if let anchor = anchors["total"] { return geo[anchor] }
-            return CGRect(x: 24, y: 150, width: w - 48, height: 84)
         }
+        if target == "settings" { // separador Ajustes da tab bar nativa
+            return CGRect(x: w * 0.66 - 30, y: h - 86, width: 60, height: 52)
+        }
+        if let anchor = anchors[target] {
+            return geo[anchor]
+        }
+        if let anchor = anchors["total"] { return geo[anchor] }
+        return CGRect(x: 24, y: 150, width: w - 48, height: 84)
     }
     private func arrowOffset(in geo: GeometryProxy, bubbleWidth: CGFloat) -> CGFloat {
         let target = targetRect(in: geo)

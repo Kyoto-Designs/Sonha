@@ -78,14 +78,21 @@ struct HistoryView: View {
         }
     }
 
-    private var months: [(String, [StatementEntry])] {
+    private struct MonthGroup: Identifiable {
+        var id: String { title }
+        var title: String
+        var entries: [StatementEntry]
+    }
+
+    private var months: [MonthGroup] {
         let grouped = Dictionary(grouping: entries) {
             Fmt.monthYear($0.date)
         }
-        return grouped.keys.sorted {
+        let titles = grouped.keys.sorted {
             (grouped[$0]?.first?.date ?? .distantPast)
                 > (grouped[$1]?.first?.date ?? .distantPast)
-        }.map { ($0, grouped[$0] ?? []) }
+        }
+        return titles.map { MonthGroup(title: $0, entries: grouped[$0] ?? []) }
     }
 
     private var filteredTotal: Double {
@@ -126,42 +133,10 @@ struct HistoryView: View {
                         .font(.system(size: 15)).foregroundStyle(Ink.dim)
                 }
             }
-            ForEach(months, id: \.0) { month, items in
-                Section(month) {
-                    ForEach(items) { entry in
-                        switch entry {
-                        case .movement(let tx):
-                            MovementRow(tx: tx, dreamName: store.dream(tx.dreamID)?.name)
-                                .contentShape(Rectangle())
-                                .onTapGesture { editing = tx }
-                                .swipeActions(edge: .trailing) {
-                                    Button(role: .destructive) {
-                                        store.deleteMovement(tx.id)
-                                    } label: { Label(L("Apagar"), systemImage: "trash") }
-                                    Button { editing = tx } label: {
-                                        Label(L("Editar"), systemImage: "pencil")
-                                    }.tint(Ink.blue)
-                                }
-                        case .milestone(let mark):
-                            HStack(spacing: 10) {
-                                Image(systemName: mark.percent == 100
-                                      ? "checkmark.seal.fill" : "flag.fill")
-                                    .foregroundStyle(Ink.blue)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(Lf("%@ chegou a %d%%", mark.dreamName, mark.percent))
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Ink.text)
-                                    Text(Fmt.date(mark.date))
-                                        .font(.system(size: 13)).foregroundStyle(Ink.faint)
-                                }
-                                Spacer()
-                                Text("\(mark.percent)%")
-                                    .font(.mono(14, .bold)).foregroundStyle(Ink.blue)
-                            }
-                            .padding(.vertical, 2)
-                            .accessibilityElement()
-                            .accessibilityLabel(Lf("%@ chegou a %d%%", mark.dreamName, mark.percent))
-                        }
+            ForEach(months) { group in
+                Section(group.title) {
+                    ForEach(group.entries) { entry in
+                        entryRow(entry)
                     }
                 }
             }
@@ -174,6 +149,42 @@ struct HistoryView: View {
             EditMovementView(tx: tx).environmentObject(store)
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.9), value: filter)
+    }
+
+    @ViewBuilder
+    private func entryRow(_ entry: StatementEntry) -> some View {
+        if case .movement(let tx) = entry {
+            MovementRow(tx: tx, dreamName: store.dream(tx.dreamID)?.name)
+                .contentShape(Rectangle())
+                .onTapGesture { editing = tx }
+                .swipeActions(edge: .trailing) {
+                    Button(role: .destructive) {
+                        store.deleteMovement(tx.id)
+                    } label: { Label(L("Apagar"), systemImage: "trash") }
+                    Button { editing = tx } label: {
+                        Label(L("Editar"), systemImage: "pencil")
+                    }.tint(Ink.blue)
+                }
+        } else if case .milestone(let mark) = entry {
+            HStack(spacing: 10) {
+                Image(systemName: mark.percent == 100
+                      ? "checkmark.seal.fill" : "flag.fill")
+                    .foregroundStyle(Ink.blue)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Lf("%@ chegou a %d%%", mark.dreamName, mark.percent))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Ink.text)
+                    Text(Fmt.date(mark.date))
+                        .font(.system(size: 13)).foregroundStyle(Ink.faint)
+                }
+                Spacer()
+                Text("\(mark.percent)%")
+                    .font(.mono(14, .bold)).foregroundStyle(Ink.blue)
+            }
+            .padding(.vertical, 2)
+            .accessibilityElement()
+            .accessibilityLabel(Lf("%@ chegou a %d%%", mark.dreamName, mark.percent))
+        }
     }
 
     private func chip(_ title: String, value: String) -> some View {
@@ -314,7 +325,10 @@ struct EditMovementView: View {
 struct ShareCardImage: Transferable {
     var png: Data
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(contentType: .png) { $0.png }
+        // Export-only: a forma é exportedContentType. A forma
+        // contentType exige também o closure importing: — sem ele
+        // não compila (provável causa da falha do run29).
+        DataRepresentation(exportedContentType: .png) { $0.png }
     }
 }
 
