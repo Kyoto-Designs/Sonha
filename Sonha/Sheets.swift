@@ -18,6 +18,14 @@ struct DreamFormView: View {
     @State private var weeklyText = ""
     @State private var fetching = false
     @State private var fetchNote: String? = nil
+    // Evidência do preço (3.2): só vale para o link e valor verificados.
+    // Mexer no preço ou no link à mão desliga o chip — nada de meia-verdade.
+    @State private var priceSource: String? = nil
+    @State private var priceEvidence: String? = nil
+    @State private var priceRulePattern: String? = nil
+    @State private var priceRuleFlags: String? = nil
+    @State private var verifiedPrice: Double? = nil
+    @State private var verifiedLink: String? = nil
     @State private var photo: PhotosPickerItem? = nil
     @State private var loaded = false
     @State private var imageTick = 0
@@ -26,10 +34,20 @@ struct DreamFormView: View {
 
     private var price: Double { Double(priceText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
     private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && price > 0 }
+    private var linkTrimmed: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Chip só quando preço+link atuais são exatamente os verificados.
+    private var evidenceApplies: Bool {
+        guard let verifiedPrice, verifiedLink == linkTrimmed,
+              !(priceEvidence?.isEmpty ?? true) else { return false }
+        return abs(price - verifiedPrice) < 0.005
+    }
+    private var ruleApplies: Bool {
+        verifiedLink == linkTrimmed && !(priceRulePattern?.isEmpty ?? true)
+    }
 
     var body: some View {
         ZStack {
-            Ink.bg.ignoresSafeArea()
+            SonhaBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -42,8 +60,9 @@ struct DreamFormView: View {
                             Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(Ink.text)
                                 .frame(width: 38, height: 38)
-                                .background(Ink.surfaceHi, in: Circle())
+                                .liquidGlass(in: Circle())
                         }
+                        .buttonStyle(PressScaleStyle())
                         .accessibilityLabel("Fechar")
                     }
 
@@ -53,20 +72,33 @@ struct DreamFormView: View {
                         HStack(spacing: 10) {
                             input("Cola o link…", text: $link, keyboard: .URL, focusField: .link)
                             Button { Task { await fetch() } } label: {
-                                if fetching {
-                                    ProgressView().tint(Ink.text)
-                                        .frame(width: 74, height: 48)
-                                        .background(Ink.blue, in: Capsule())
-                                } else {
-                                    Text("Buscar").font(.system(size: 15, weight: .bold))
-                                        .foregroundStyle(Ink.text)
-                                        .frame(width: 74, height: 48)
-                                        .background(Ink.blue, in: Capsule())
+                                Group {
+                                    if fetching { ProgressView().tint(Ink.text) }
+                                    else {
+                                        Text("Buscar").font(.system(size: 15, weight: .bold))
+                                            .foregroundStyle(Ink.text)
+                                    }
                                 }
+                                .frame(width: 74, height: 48)
+                                .liquidGlassCapsule(tint: Ink.blue)
                             }
+                            .buttonStyle(PressScaleStyle())
                             .disabled(link.isEmpty || fetching)
                             .opacity(link.isEmpty ? 0.45 : 1)
                         }
+                    }
+                    if evidenceApplies {
+                        VStack(alignment: .leading, spacing: 6) {
+                            PriceEvidenceChip(source: priceSource, hasRule: ruleApplies)
+                            if let evidence = priceEvidence {
+                                Text(evidence).font(.mono(11)).foregroundStyle(Ink.faint)
+                                    .lineLimit(2)
+                            }
+                        }
+                        .transition(.scale(scale: 0.85, anchor: .leading).combined(with: .opacity))
+                    } else if verifiedPrice != nil, price > 0 {
+                        Text("Preço ou link alterado à mão — a evidência já não cobre este valor, fica manual.")
+                            .font(.system(size: 13)).foregroundStyle(Ink.dim)
                     }
                     if let note = fetchNote {
                         Text(note).font(.system(size: 13)).foregroundStyle(Ink.dim)
@@ -86,9 +118,9 @@ struct DreamFormView: View {
                                 }
                                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
                                 .padding(.horizontal, 18).padding(.vertical, 13)
-                                .background(Ink.surfaceHi, in: Capsule())
-                                .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+                                .liquidGlassCapsule()
                             }
+                            .buttonStyle(PressScaleStyle())
                             if imageData != nil || !imageURL.isEmpty {
                                 HStack(spacing: 5) {
                                     Image(systemName: "checkmark.circle.fill")
@@ -108,6 +140,7 @@ struct DreamFormView: View {
                     }
                     field("Categoria") {
                         ScrollView(.horizontal, showsIndicators: false) {
+                            LiquidGlassGroup(spacing: 8) {
                             HStack(spacing: 8) {
                                 ForEach(DreamCategory.allCases) { c in
                                     Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { category = c } } label: {
@@ -117,11 +150,12 @@ struct DreamFormView: View {
                                         }
                                         .foregroundStyle(category == c ? Ink.text : Ink.dim)
                                         .padding(.horizontal, 14).padding(.vertical, 10)
-                                        .background(category == c ? Ink.blue : Ink.surface, in: Capsule())
-                                        .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+                                        .liquidGlassCapsule(tint: category == c ? Ink.blue : nil)
                                     }
+                                    .buttonStyle(PressScaleStyle())
                                     .accessibilityAddTraits(category == c ? .isSelected : [])
                                 }
+                            }
                             }
                             .sensoryFeedback(.selection, trigger: category)
                         }
@@ -144,9 +178,7 @@ struct DreamFormView: View {
                                     .font(.system(size: 12)).foregroundStyle(Ink.dim)
                             }
                             .padding(.horizontal, 16).padding(.vertical, 14)
-                            .background(Ink.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Ink.hair, lineWidth: 1))
+                            .glassCard(radius: 16)
                         }
                     }
                     field("Meta semanal € (opcional)") {
@@ -155,9 +187,10 @@ struct DreamFormView: View {
 
                     Button { save() } label: {
                         Text(existing == nil ? "Guardar sonho" : "Guardar alterações")
-                            .font(.system(size: 17, weight: .bold)).foregroundStyle(Ink.text)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(valid ? Ink.text : Ink.dim)
                             .frame(maxWidth: .infinity).padding(.vertical, 17)
-                            .background(valid ? Ink.blue : Ink.surfaceHi, in: Capsule())
+                            .liquidGlassCapsule(tint: valid ? Ink.blue : nil)
                     }
                     .buttonStyle(PressScaleStyle())
                     .disabled(!valid)
@@ -216,25 +249,48 @@ struct DreamFormView: View {
         link = d.link; imageURL = d.imageURL; imageData = d.imageData
         category = d.category; rounding = d.rounding
         weeklyText = d.weeklyGoal > 0 ? String(format: "%.0f", d.weeklyGoal) : ""
+        priceSource = d.priceSource; priceEvidence = d.priceEvidence
+        priceRulePattern = d.priceRulePattern; priceRuleFlags = d.priceRuleFlags
+        if d.hasPriceEvidence { verifiedPrice = d.price }
+        if d.hasPriceEvidence || d.hasPriceRule {
+            verifiedLink = d.link.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 
     private func fetch() async {
         fetching = true; fetchNote = nil
         defer { fetching = false }
+        let url = linkTrimmed
         do {
-            let p = try await PriceService.fetch(urlString: link.trimmingCharacters(in: .whitespaces))
+            let p = try await PriceService.fetch(urlString: url)
             withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) {
                 if !p.title.isEmpty { name = String(p.title.prefix(60)) }
                 if !p.imageURL.isEmpty { imageURL = p.imageURL; imageData = nil; imageTick += 1 }
             }
-            if let v = p.price, v > 0 {
+            if p.hasVerifiedPrice, let v = p.price {
                 priceText = String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",")
-                fetchNote = "Detetámos isto — corrige nome, foto ou preço se estiver errado."
+                priceSource = p.source; priceEvidence = p.evidence
+                priceRulePattern = p.rulePattern; priceRuleFlags = p.ruleFlags
+                verifiedPrice = v; verifiedLink = url
+                fetchNote = "Preço verificado com evidência da página — confere se é mesmo o produto certo. Podes corrigir à mão."
             } else {
-                fetchNote = "A loja não mostrou o preço. Escreve-o à mão — o link fica guardado."
+                // Sem evidência: preço fica VAZIO. Nunca inventar.
+                priceText = ""
+                priceSource = nil; priceEvidence = nil
+                priceRulePattern = nil; priceRuleFlags = nil
+                verifiedPrice = nil; verifiedLink = nil
+                if p.aiAttempted {
+                    fetchNote = "Nem a leitura estrita nem a IA :free encontraram evidência do preço nesta página. Escreve-o à mão — nunca invento preços."
+                } else if XkiroKeychain.hasKey {
+                    fetchNote = "A loja não mostrou evidência do preço. Escreve-o à mão — nunca invento preços."
+                } else {
+                    fetchNote = "A loja não mostrou evidência do preço, por isso fica vazio. Escreve-o à mão — ou cola a tua key Xkiro em Ajustes → IA Xkiro para tentar com IA :free. Nunca invento preços."
+                }
             }
         } catch {
-            fetchNote = "Não consegui ler essa página. Preenche à mão — nunca invento preços."
+            // Erro de rede/servidor: não apaga o que já estava (manual ou
+            // verificado antes) — só não inventa nada novo.
+            fetchNote = "Não consegui ler essa página agora. Mantive o que estava — podes escrever o preço à mão. Nunca invento preços."
         }
     }
 
@@ -247,6 +303,16 @@ struct DreamFormView: View {
         d.imageURL = imageURL; d.imageData = imageData
         d.category = category; d.rounding = rounding
         d.weeklyGoal = Double(weeklyText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        if evidenceApplies {
+            d.priceSource = priceSource; d.priceEvidence = priceEvidence
+        } else {
+            d.priceSource = nil; d.priceEvidence = nil
+        }
+        if ruleApplies {
+            d.priceRulePattern = priceRulePattern; d.priceRuleFlags = priceRuleFlags
+        } else {
+            d.priceRulePattern = nil; d.priceRuleFlags = nil
+        }
         if existing == nil {
             d.priority = store.activeDreams.count
             store.addDream(d)
@@ -281,11 +347,7 @@ struct DreamFormView: View {
             .font(mono ? .mono(16) : .system(size: 16))
             .foregroundStyle(Ink.text)
             .padding(.horizontal, 16).padding(.vertical, 14)
-            .background(active ? Ink.surfaceHi : Ink.surface,
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(active ? Ink.blue : Ink.hairSoft, lineWidth: active ? 1.5 : 1))
-            .animation(.easeInOut(duration: 0.2), value: active)
+            .glassCard(radius: 16, focused: active)
     }
 }
 
@@ -302,6 +364,8 @@ struct SettingsView: View {
     @State private var syncing = false
     @State private var importText = ""
     @State private var showImport = false
+    @State private var xkiroField = ""
+    @State private var hasXkiroKey = XkiroKeychain.hasKey
 
     var body: some View {
         ScrollView {
@@ -321,6 +385,62 @@ struct SettingsView: View {
                                             }))
                     toggleRow("Alerta de queda de preço", "Quando um link ficar mais barato",
                               isOn: $store.state.priceAlertsEnabled)
+                }
+
+                section("IA Xkiro · modelos :free") {
+                    HStack(spacing: 8) {
+                        Circle().fill(hasXkiroKey ? Ink.blue : Ink.faint)
+                            .frame(width: 8, height: 8)
+                        Text(hasXkiroKey
+                             ? "Ligada — key guardada no Keychain deste iPhone"
+                             : "Não ligada — sem key, preço sem evidência fica manual")
+                            .font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.text)
+                    }
+                    Text("Quando a leitura estrita do link não encontra evidência do preço, a IA tenta ler a página (só modelos :free) e só aceita preço com evidência. Cola a key uma vez: fica só no Keychain deste iPhone, nunca vai no IPA, no repo, no backup nem no sync. Só é enviada por HTTPS ao backend do Sonha no momento de chamar o xkiro.")
+                        .font(.system(size: 13)).foregroundStyle(Ink.dim)
+                    SecureField("Cola a key Xkiro…", text: $xkiroField)
+                        .textContentType(.password)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .font(.mono(14)).foregroundStyle(Ink.text)
+                        .padding(.horizontal, 16).padding(.vertical, 13)
+                        .glassCard(radius: 26)
+                    LiquidGlassGroup(spacing: 10) {
+                        HStack(spacing: 10) {
+                            Button {
+                                if XkiroKeychain.save(xkiroField) {
+                                    xkiroField = ""
+                                    hasXkiroKey = true
+                                    store.show("Key Xkiro guardada no Keychain ✓")
+                                } else {
+                                    store.show("Não consegui guardar a key")
+                                }
+                            } label: {
+                                Text(hasXkiroKey ? "Substituir key" : "Guardar key")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(xkiroField.isEmpty ? Ink.dim : Ink.text)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                                    .liquidGlassCapsule(tint: xkiroField.isEmpty ? nil : Ink.blue)
+                            }
+                            .buttonStyle(PressScaleStyle())
+                            .disabled(xkiroField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            if hasXkiroKey {
+                                Button {
+                                    XkiroKeychain.delete()
+                                    xkiroField = ""
+                                    hasXkiroKey = false
+                                    store.show("Key Xkiro apagada")
+                                } label: {
+                                    Text("Apagar key")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(.red)
+                                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                                        .liquidGlassCapsule(tint: Color.red.opacity(0.22), glow: false)
+                                }
+                                .buttonStyle(PressScaleStyle())
+                            }
+                        }
+                    }
                 }
 
                 section("Sincronização Cloudflare") {
@@ -395,7 +515,7 @@ struct SettingsView: View {
                     Text("Make your dreams tangible.")
                         .font(.system(size: 16, weight: .semibold, design: .serif).italic())
                         .foregroundStyle(Ink.text)
-                    Text("[ Sonha ] 3.1 · preto, branco e azul · só sonhos 🖤")
+                    Text("[ Sonha ] 3.2 · preto, branco e azul · só sonhos 🖤")
                         .font(.mono(12)).foregroundStyle(Ink.faint)
                 }
                 Spacer(minLength: 148)
@@ -403,6 +523,7 @@ struct SettingsView: View {
             .padding(.horizontal, 22).padding(.top, 18)
             .readableWidth()
         }
+        .onAppear { hasXkiroKey = XkiroKeychain.hasKey }
         .alert("Importar backup", isPresented: $showImport) {
             TextField("Cola o backup…", text: $importText)
             Button("Cancelar", role: .cancel) {}
@@ -440,8 +561,7 @@ struct SettingsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(Ink.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Ink.hairSoft, lineWidth: 1))
+        .glassCard(radius: 20)
     }
 
     private func toggleRow(_ title: String, _ subtitle: String, isOn: Binding<Bool>) -> some View {

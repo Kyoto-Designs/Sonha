@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import SwiftUI
 import UserNotifications
 
@@ -55,6 +56,18 @@ struct Dream: Codable, Identifiable, Hashable {
     var archived: Bool = false
     var createdAt: Date = Date()
     var priceHistory: [PricePoint] = []
+    // Evidência do preço verificado (3.2). Opcionais: backups antigos
+    // sem estes campos continuam a descodificar (decodeIfPresent).
+    var priceSource: String? = nil       // ex.: "json-ld", "xkiro-ai"
+    var priceEvidence: String? = nil     // excerto da página que prova o preço
+    var priceRulePattern: String? = nil  // regex guardada p/ /price/watch
+    var priceRuleFlags: String? = nil
+    var hasPriceEvidence: Bool {
+        !(priceEvidence?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+    var hasPriceRule: Bool {
+        !(priceRulePattern?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
     var target: Double { rounding.apply(price) }
     var progress: Double { target > 0 ? min(1, saved / target) : 0 }
     var remaining: Double { max(0, target - saved) }
@@ -291,69 +304,252 @@ final class Store: ObservableObject {
     }
 }
 
-// MARK: - Preço real por link (backend Cloudflare → fallback direto)
+// MARK: - Preço real por link (só backend, só com evidência — 3.2)
+//
+// Regra de ouro: NUNCA inventar preço. Não há fallback direto nem regex
+// sobre HTML no cliente (era o bug: qualquer "price"/primeiro € virava preço).
+// 1) POST /price (leitura estrita no backend);
+// 2) se falhar ou vier sem evidência e houver key Xkiro no Keychain,
+//    POST /price/ai com header X-Xkiro-Key (modelos só :free no backend);
+// 3) preço só é aceite com verified == true E evidence não-vazia.
+// Sem isso: price = nil e o utilizador escreve à mão.
 
-struct FetchedProduct { var title: String; var imageURL: String; var price: Double? }
+struct FetchedProduct {
+    var title: String = ""
+    var imageURL: String = ""
+    var price: Double? = nil
+    var verified: Bool = false
+    var source: String? = nil
+    var evidence: String? = nil
+    var rulePattern: String? = nil
+    var ruleFlags: String? = nil
+    var aiAttempted: Bool = false
+    var hasVerifiedPrice: Bool {
+        verified && (price ?? 0) > 0
+            && !(evidence?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+}
+
+/// Rótulo curto e honesto da fonte, para o chip de evidência.
+func priceSourceLabel(_ source: String?) -> String {
+    let raw = (source ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let s = raw.lowercased()
+    if s.contains("json") { return "JSON-LD" }
+    if s.contains("xkiro") || s.contains(":free") || s.contains("llm")
+        || s == "ai" || s == "ia" || s.hasPrefix("ai-") || s.hasPrefix("ai_")
+        || s.hasPrefix("ia-") || s.hasPrefix("ia_") { return "IA :free" }
+    if s.contains("microdata") { return "microdata" }
+    if s.contains("meta") || s.contains("opengraph") || s.contains("og:") { return "meta da loja" }
+    if s.isEmpty { return "loja" }
+    return String(raw.prefix(24))
+}
 
 enum PriceService {
     static let apiBase = "https://sonha-api.lembre-pan.workers.dev"
 
+    /// Criar/editar: /price estrito → (sem evidência + key guardada) /price/ai.
     static func fetch(urlString: String) async throws -> FetchedProduct {
-        if let viaAPI = try? await fetchViaAPI(urlString) { return viaAPI }
-        return try await fetchDirect(urlString)
+        var strict: FetchedProduct? = nil
+        var strictError: Error? = nil
+        do { strict = try await post("/price", body: ["url": urlString], timeout: 20) }
+        catch { strictError = error }
+        if let strict, strict.hasVerifiedPrice { return strict }
+
+        if let key = XkiroKeychain.load(), !key.isEmpty {
+            if var ai = try? await post("/price/ai", body: ["url": urlString],
+                                        headers: ["X-Xkiro-Key": key], timeout: 45) {
+                ai.aiAttempted = true
+                if ai.hasVerifiedPrice {
+                    if ai.title.isEmpty { ai.title = strict?.title ?? "" }
+                    if ai.imageURL.isEmpty { ai.imageURL = strict?.imageURL ?? "" }
+                    return ai
+                }
+                var merged = strict ?? ai
+                merged.aiAttempted = true
+                if merged.title.isEmpty { merged.title = ai.title }
+                if merged.imageURL.isEmpty { merged.imageURL = ai.imageURL }
+                return merged // price nil: sem evidência, manual
+            }
+            if var strict { strict.aiAttempted = true; return strict }
+            throw strictError ?? URLError(.badServerResponse)
+        }
+        if let strict { return strict } // price nil se sem evidência
+        throw strictError ?? URLError(.badServerResponse)
     }
 
-    private static func fetchViaAPI(_ urlString: String) async throws -> FetchedProduct {
-        var req = URLRequest(url: URL(string: apiBase + "/price")!)
-        req.httpMethod = "POST"; req.timeoutInterval = 20
+    /// Refresh ao abrir: /price/watch com a regra guardada, senão /price.
+    /// Sem IA aqui (não gastar chamadas em background) e sem fallback direto.
+    /// Quem chama só atualiza se hasVerifiedPrice.
+    static func refresh(urlString: String, rulePattern: String?,
+                        ruleFlags: String?) async throws -> FetchedProduct {
+        if let pattern = rulePattern?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !pattern.isEmpty {
+            // rule{pattern,flags} + pattern/flags top-level: compatível
+            // com as duas leituras do contrato, campos extra são ignorados.
+            return try await post("/price/watch",
+                                  body: ["url": urlString,
+                                         "rule": ["pattern": pattern,
+                                                  "flags": ruleFlags ?? ""],
+                                         "pattern": pattern,
+                                         "flags": ruleFlags ?? ""],
+                                  timeout: 20)
+        }
+        return try await post("/price", body: ["url": urlString], timeout: 20)
+    }
+
+    private static func post(_ path: String, body: [String: Any],
+                             headers: [String: String] = [:],
+                             timeout: TimeInterval) async throws -> FetchedProduct {
+        var req = URLRequest(url: URL(string: apiBase + path)!)
+        req.httpMethod = "POST"; req.timeoutInterval = timeout
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["url": urlString])
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode == 200,
               let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { throw URLError(.badServerResponse) }
-        return FetchedProduct(title: obj["title"] as? String ?? "",
-                              imageURL: obj["imageURL"] as? String ?? "",
-                              price: obj["price"] as? Double)
+        return decode(obj)
     }
 
-    private static func fetchDirect(_ urlString: String) async throws -> FetchedProduct {
-        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
-        var req = URLRequest(url: url); req.timeoutInterval = 20
-        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
-                     forHTTPHeaderField: "User-Agent")
-        let (data, _) = try await URLSession.shared.data(for: req)
-        let html = String(data: data, encoding: .utf8) ?? ""
-        return parse(html: html)
-    }
-
-    static func parse(html: String) -> FetchedProduct {
-        func meta(_ key: String) -> String {
-            for pat in ["property=\"\(key)\"[^>]*content=\"([^\"]+)\"",
-                        "content=\"([^\"]+)\"[^>]*property=\"\(key)\"",
-                        "name=\"\(key)\"[^>]*content=\"([^\"]+)\""] {
-                if let re = try? NSRegularExpression(pattern: pat, options: .caseInsensitive),
-                   let m = re.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
-                   let r = Range(m.range(at: 1), in: html) { return String(html[r]) }
+    /// Descodificação tolerante a nomes de campos, estrita na aceitação:
+    /// sem verified + evidence + preço > 0, preço/fonte/evidência/regra
+    /// são descartados (nada de meia-verdade guardada).
+    private static func decode(_ obj: [String: Any]) -> FetchedProduct {
+        var o = obj
+        if o["price"] == nil, o["title"] == nil {
+            if let inner = o["data"] as? [String: Any] { o = inner }
+            else if let inner = o["product"] as? [String: Any] { o = inner }
+            else if let inner = o["result"] as? [String: Any] { o = inner }
+        }
+        func str(_ keys: [String]) -> String? {
+            for k in keys {
+                if let v = o[k] as? String,
+                   !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return v }
+                if let d = o[k] as? [String: Any] {
+                    for sub in ["type", "name", "text", "snippet", "quote"] {
+                        if let v = d[sub] as? String, !v.isEmpty { return v }
+                    }
+                    if let data = try? JSONSerialization.data(withJSONObject: d),
+                       let v = String(data: data, encoding: .utf8) { return v }
+                }
+                if let a = o[k] as? [Any], !a.isEmpty,
+                   let data = try? JSONSerialization.data(withJSONObject: a),
+                   let v = String(data: data, encoding: .utf8) { return v }
             }
-            return ""
+            return nil
         }
-        var price = Double(meta("product:price:amount").replacingOccurrences(of: ",", with: "."))
-        if price == nil,
-           let re = try? NSRegularExpression(pattern: #""price"\s*:\s*"?(\d+(?:[.,]\d+)?)"#),
-           let m = re.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
-           let r = Range(m.range(at: 1), in: html) {
-            price = Double(String(html[r]).replacingOccurrences(of: ",", with: "."))
+        var price: Double? = nil
+        if let n = o["price"] as? NSNumber { price = n.doubleValue }
+        else if let t = o["price"] as? String {
+            price = Double(t.replacingOccurrences(of: "€", with: "")
+                .replacingOccurrences(of: " ", with: "")
+                .replacingOccurrences(of: ",", with: "."))
         }
-        if price == nil,
-           let re = try? NSRegularExpression(pattern: #"(\d{1,3}(?:[.\s]\d{3})*(?:,\d{2})|\d+(?:[.,]\d{2})?)\s*€"#),
-           let m = re.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
-           let r = Range(m.range(at: 1), in: html) {
-            let cleaned = String(html[r]).replacingOccurrences(of: ".", with: "")
-                .replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: ".")
-            price = Double(cleaned)
+        var verified = false
+        if let b = o["verified"] as? Bool { verified = b }
+        else if let t = o["verified"] as? String { verified = t.lowercased() == "true" }
+        else if let n = o["verified"] as? NSNumber { verified = n.boolValue }
+
+        var rulePattern = str(["priceRulePattern", "rulePattern", "pattern"])
+        var ruleFlags = str(["priceRuleFlags", "ruleFlags", "flags"])
+        if let rule = o["rule"] as? [String: Any] {
+            if rulePattern == nil {
+                rulePattern = (rule["pattern"] as? String) ?? (rule["regex"] as? String)
+            }
+            if ruleFlags == nil { ruleFlags = rule["flags"] as? String }
+        } else if rulePattern == nil, let rule = o["rule"] as? String {
+            rulePattern = rule
         }
-        return FetchedProduct(title: meta("og:title"), imageURL: meta("og:image"), price: price)
+        // Flags podem vir como array ["i","m"] — normaliza para "im".
+        if let f = ruleFlags, f.hasPrefix("["),
+           let data = f.data(using: .utf8),
+           let arr = try? JSONSerialization.jsonObject(with: data) as? [String] {
+            ruleFlags = arr.joined()
+        }
+        // Regra inválida ou gigante não se guarda (preço verificado fica).
+        if let pattern = rulePattern,
+           pattern.count > 4000 || !isValidRegex(pattern, flags: ruleFlags ?? "") {
+            rulePattern = nil; ruleFlags = nil
+        }
+
+        var p = FetchedProduct(
+            title: str(["title", "name", "productTitle"]) ?? "",
+            imageURL: str(["imageURL", "imageUrl", "image", "ogImage"]) ?? "",
+            price: price,
+            verified: verified,
+            source: str(["priceSource", "source", "method", "origin"])
+                .map { String($0.prefix(80)) },
+            evidence: str(["priceEvidence", "evidence", "evidenceText", "snippet", "quote"])
+                .map { String($0.prefix(500)) },
+            rulePattern: rulePattern,
+            ruleFlags: ruleFlags)
+        if !p.hasVerifiedPrice {
+            p.price = nil; p.verified = false
+            p.source = nil; p.evidence = nil
+            p.rulePattern = nil; p.ruleFlags = nil
+        }
+        return p
+    }
+
+    private static func isValidRegex(_ pattern: String, flags: String) -> Bool {
+        var options: NSRegularExpression.Options = []
+        if flags.contains("i") { options.insert(.caseInsensitive) }
+        if flags.contains("m") { options.insert(.anchorsMatchLines) }
+        if flags.contains("s") { options.insert(.dotMatchesLineSeparators) }
+        if flags.contains("x") { options.insert(.allowCommentsAndWhitespace) }
+        return (try? NSRegularExpression(pattern: pattern, options: options)) != nil
+    }
+}
+
+// MARK: - Key Xkiro (SÓ Keychain deste iPhone — nunca IPA/repo/backup/sync)
+
+enum XkiroKeychain {
+    private static let service = "com.kyoto.sonha.xkiro"
+    private static let account = "xkiro-api-key"
+
+    @discardableResult
+    static func save(_ key: String) -> Bool {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        delete()
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: Data(trimmed.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        ]
+        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func load() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data,
+              let key = String(data: data, encoding: .utf8),
+              !key.isEmpty else { return nil }
+        return key
+    }
+
+    static var hasKey: Bool { load() != nil }
+
+    @discardableResult
+    static func delete() -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
 

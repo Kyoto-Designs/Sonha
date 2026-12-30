@@ -12,7 +12,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Ink.bg.ignoresSafeArea()
+            SonhaBackground()
             Group {
                 switch tab {
                 case .dreams: DreamsView { selected = $0 }
@@ -23,7 +23,11 @@ struct RootView: View {
             .transition(.opacity)
             .animation(.easeInOut(duration: 0.25), value: tab)
 
-            HStack(alignment: .center, spacing: 14) {
+            // Container iOS 26: nav e + são um só sistema de vidro e
+            // morfam um para o outro ao deformar no toque (spacing logo
+            // abaixo do gap: distintos em repouso, sem ponte permanente).
+            LiquidGlassGroup(spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
                 HStack(spacing: 6) {
                     tabButton(.dreams, "bookmark", "Sonhos")
                     tabButton(.rhythm, "chart.line.uptrend.xyaxis", "Ritmo")
@@ -34,14 +38,15 @@ struct RootView: View {
 
                 Button { creating = true } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 23, weight: .bold))
                         .foregroundStyle(Ink.text)
-                        .frame(width: 58, height: 58)
-                        .background(Ink.blue, in: Circle())
-                        .shadow(color: Ink.blue.opacity(0.45), radius: 14, y: 6)
+                        .shadow(color: Ink.blue.opacity(0.8), radius: 6)
+                        .frame(width: 60, height: 60)
+                        .liquidGlass(in: Circle(), tint: Ink.blue, elevated: true)
                 }
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Novo sonho")
+            }
             }
             .padding(.bottom, 14)
             .sensoryFeedback(.selection, trigger: tab)
@@ -62,31 +67,59 @@ struct RootView: View {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { tab = t }
         } label: {
             Image(systemName: icon)
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(tab == t ? Ink.blue : Ink.dim)
-                .frame(width: 52, height: 44)
+                .font(.system(size: 19, weight: tab == t ? .semibold : .medium))
+                .foregroundStyle(tab == t ? Ink.text : Ink.dim)
+                .frame(width: 54, height: 46)
                 .background {
                     if tab == t {
-                        Capsule().fill(Ink.blueSoft)
+                        // Pill azul em gradiente com aresta specular: morfa
+                        // entre tabs (matchedGeometry) dentro do vidro da nav.
+                        Capsule()
+                            .fill(LinearGradient(colors: [Ink.blueLight, Ink.blue],
+                                                 startPoint: .topLeading,
+                                                 endPoint: .bottomTrailing))
+                            .overlay(Capsule().stroke(
+                                LinearGradient(colors: [Color.white.opacity(0.6),
+                                                        Color.white.opacity(0.08)],
+                                               startPoint: .top, endPoint: .bottom),
+                                lineWidth: 1))
+                            .shadow(color: Ink.blue.opacity(0.55), radius: 9, y: 3)
                             .matchedGeometryEffect(id: "tabPill", in: barNS)
                     }
                 }
         }
+        .buttonStyle(PressScaleStyle())
         .accessibilityLabel(label)
         .accessibilityAddTraits(tab == t ? .isSelected : [])
     }
 
     private func refreshPrices() async {
         for dream in store.activeDreams where !dream.link.isEmpty && !dream.done {
-            guard let product = try? await PriceService.fetch(urlString: dream.link),
-                  let price = product.price, price > 0 else { continue }
+            // Regra guardada → /price/watch; sem regra → /price estrito.
+            // Sem evidência verificada, o preço guardado NÃO mexe.
+            guard let product = try? await PriceService.refresh(
+                    urlString: dream.link,
+                    rulePattern: dream.priceRulePattern,
+                    ruleFlags: dream.priceRuleFlags),
+                  product.hasVerifiedPrice, let price = product.price else { continue }
             var d = dream
             let old = d.price
+            d.priceSource = product.source
+            d.priceEvidence = product.evidence
+            if let pattern = product.rulePattern {
+                d.priceRulePattern = pattern
+                d.priceRuleFlags = product.ruleFlags
+            }
+            if d.imageURL.isEmpty, !product.imageURL.isEmpty, d.imageData == nil {
+                d.imageURL = product.imageURL
+            }
             if abs(price - old) > 0.004 {
                 d.price = price
                 d.priceHistory.append(PricePoint(date: Date(), price: price))
                 store.updateDream(d)
                 if price < old { store.priceDropped(d, from: old, to: price) }
+            } else if d != dream {
+                store.updateDream(d) // evidência/regra novas, mesmo preço
             }
         }
     }
@@ -163,7 +196,9 @@ struct DreamsView: View {
                         .font(.mono(14, .semibold)).foregroundStyle(Ink.blue)
                 }
             }
-            .padding(.top, 34)
+            .padding(18)
+            .glassCard(radius: 20)
+            .padding(.top, 26)
             .opacity(appeared ? 1 : 0)
             .animation(.easeOut(duration: 0.6).delay(0.35), value: appeared)
             .accessibilityElement()
@@ -172,8 +207,11 @@ struct DreamsView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
-            Text("[  ]").font(.system(size: 54, weight: .ultraLight)).foregroundStyle(Ink.blue)
+        VStack(spacing: 18) {
+            Text("[  ]").font(.system(size: 46, weight: .ultraLight)).foregroundStyle(Ink.blue)
+                .frame(width: 118, height: 118)
+                .liquidGlass(in: Circle(), tint: Ink.blue.opacity(0.14),
+                             interactive: false, elevated: true)
             Text("Imagine it yours.")
                 .font(.system(size: 22, weight: .semibold)).foregroundStyle(Ink.text)
             Text("Toca no + e guarda o primeiro sonho —\ncom foto, preço real e um plano.")
@@ -195,7 +233,7 @@ struct DreamCard: View {
                     .frame(width: 134, height: 128)
                     .clipped()
                     .overlay(alignment: .trailing) {
-                        LinearGradient(colors: [.clear, Ink.surface],
+                        LinearGradient(colors: [.clear, Color.black.opacity(0.30)],
                                        startPoint: .leading, endPoint: .trailing)
                             .frame(width: 34)
                     }
@@ -221,10 +259,8 @@ struct DreamCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(height: 128)
-            .background(Ink.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Ink.hairSoft, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassCard(radius: 22)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityElement()
@@ -246,36 +282,54 @@ struct DreamPreviewView: View {
 
     var body: some View {
         ZStack {
-            Ink.bg.ignoresSafeArea()
+            SonhaBackground()
             if let d = dream {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        ZStack(alignment: .bottomLeading) {
+                        // Hero: foto a sangrar + painel de vidro REAL por cima
+                        // (refrata a foto no iOS 26, material no fallback).
+                        // Whisper, nome, % e progresso vivem dentro do vidro.
+                        ZStack(alignment: .bottom) {
                             DreamImage(dream: d)
-                                .frame(height: 380)
+                                .frame(height: 440)
                                 .frame(maxWidth: .infinity)
                                 .clipped()
-                            LinearGradient(colors: [.clear, .black.opacity(0.55), .black],
+                            LinearGradient(colors: [.clear, .black.opacity(0.45), .black],
                                            startPoint: .center, endPoint: .bottom)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(dreamWhisper(d))
-                                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.blue)
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(spacing: 8) {
+                                    Text(dreamWhisper(d))
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Ink.blueLight)
+                                    Spacer()
+                                    Image(systemName: d.category.symbol)
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(d.category.rawValue)
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                                .foregroundStyle(Ink.dim)
                                 Text(d.name)
-                                    .font(.system(size: 38, weight: .bold)).foregroundStyle(Ink.text)
+                                    .font(.system(size: 34, weight: .bold)).foregroundStyle(Ink.text)
                                     .lineLimit(3)
+                                HStack(alignment: .firstTextBaseline) {
+                                    CountUp(value: d.progress * 100) { "\(Int($0.rounded()))%" }
+                                        .font(.mono(30, .bold)).foregroundStyle(Ink.blueLight)
+                                        .shadow(color: Ink.blue.opacity(0.6), radius: 8)
+                                        .animation(.spring(response: 0.8, dampingFraction: 0.9), value: d.progress)
+                                    Spacer()
+                                    Text("\(Fmt.eur(d.saved)) / \(Fmt.eur(d.target))")
+                                        .font(.mono(15, .semibold)).foregroundStyle(Ink.text)
+                                }
+                                DreamProgress(progress: d.progress, height: 5)
                             }
-                            .padding(22)
+                            .padding(18)
+                            .liquidGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous),
+                                         tint: Color.black.opacity(0.22),
+                                         interactive: false, elevated: true, glow: false)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
                         }
                         VStack(alignment: .leading, spacing: 20) {
-                            HStack(alignment: .firstTextBaseline) {
-                                CountUp(value: d.progress * 100) { "\(Int($0.rounded()))%" }
-                                    .font(.mono(34, .bold)).foregroundStyle(Ink.blue)
-                                    .animation(.spring(response: 0.8, dampingFraction: 0.9), value: d.progress)
-                                Spacer()
-                                Text("\(Fmt.eur(d.saved)) / \(Fmt.eur(d.target))")
-                                    .font(.mono(16, .semibold)).foregroundStyle(Ink.text)
-                            }
-                            DreamProgress(progress: d.progress, height: 5)
 
                             HStack(spacing: 12) {
                                 stat("Falta", Fmt.eur(d.remaining))
@@ -287,25 +341,26 @@ struct DreamPreviewView: View {
                                 VStack(alignment: .leading, spacing: 12) {
                                     Text("Guardar").font(.system(size: 17, weight: .semibold))
                                         .foregroundStyle(Ink.text)
+                                    LiquidGlassGroup(spacing: 10) {
                                     HStack(spacing: 10) {
                                         ForEach([5.0, 10, 20, 50], id: \.self) { v in
                                             Button { save(v, d) } label: {
                                                 Text("+\(Int(v))€").font(.mono(16, .bold))
                                                     .foregroundStyle(Ink.text)
                                                     .frame(maxWidth: .infinity).padding(.vertical, 13)
-                                                    .background(Ink.surfaceHi, in: Capsule())
-                                                    .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+                                                    .liquidGlassCapsule(tint: Ink.blue.opacity(0.20))
                                             }
+                                            .buttonStyle(PressScaleStyle())
                                             .accessibilityLabel("Guardar \(Int(v)) euros")
                                         }
+                                    }
                                     }
                                     HStack(spacing: 10) {
                                         TextField("Outro valor €", text: $custom)
                                             .keyboardType(.decimalPad)
                                             .font(.mono(16)).foregroundStyle(Ink.text)
                                             .padding(.horizontal, 16).padding(.vertical, 13)
-                                            .background(Ink.surface, in: Capsule())
-                                            .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+                                            .glassCard(radius: 26)
                                         Button {
                                             if let v = Double(custom.replacingOccurrences(of: ",", with: ".")) {
                                                 save(v, d); custom = ""
@@ -314,8 +369,9 @@ struct DreamPreviewView: View {
                                             Text("Guardar").font(.system(size: 16, weight: .bold))
                                                 .foregroundStyle(Ink.text)
                                                 .padding(.horizontal, 22).padding(.vertical, 13)
-                                                .background(Ink.blue, in: Capsule())
+                                                .liquidGlassCapsule(tint: Ink.blue)
                                         }
+                                        .buttonStyle(PressScaleStyle())
                                     }
                                 }
                             } else {
@@ -340,15 +396,17 @@ struct DreamPreviewView: View {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 16, weight: .bold)).foregroundStyle(Ink.text)
                             .frame(width: 42, height: 42)
-                            .background(.ultraThinMaterial, in: Circle())
+                            .liquidGlass(in: Circle())
                     }
+                    .buttonStyle(PressScaleStyle())
                     .accessibilityLabel("Fechar")
                     Spacer()
                     Button { editing = true } label: {
                         Text("Editar").font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
                             .padding(.horizontal, 16).padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: Capsule())
+                            .liquidGlassCapsule()
                     }
+                    .buttonStyle(PressScaleStyle())
                 }
                 .padding(.horizontal, 18).padding(.top, 10)
                 Spacer()
@@ -379,8 +437,17 @@ struct DreamPreviewView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Ink.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Ink.hairSoft, lineWidth: 1))
+        .glassCard(radius: 16)
+    }
+
+    private func priceNote(_ d: Dream) -> String {
+        if d.link.isEmpty {
+            return "Preço manual: \(Fmt.eur(d.price)). Podes corrigir em Editar."
+        }
+        if d.hasPriceEvidence {
+            return "Preço verificado do link: \(Fmt.eur(d.price)) — só atualiza ao abrir a app se voltar a verificar com evidência. Corrigível em Editar."
+        }
+        return "Preço manual: \(Fmt.eur(d.price)) — o link ainda não mostrou evidência verificada, por isso nada é inventado nem atualizado sozinho. Corrigível em Editar."
     }
 
     private func forecastText(_ d: Dream) -> String {
@@ -417,10 +484,13 @@ struct DreamPreviewView: View {
                         .accessibilityLabel("Apagar contribuição")
                     }
                     .padding(.vertical, 4)
-                    Divider().overlay(Ink.hair)
+                    Divider().overlay(Ink.hairSoft)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassCard(radius: 20)
     }
 
     @ViewBuilder private func priceSection(_ d: Dream) -> some View {
@@ -437,14 +507,23 @@ struct DreamPreviewView: View {
                 .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Ink.faint) } }
                 .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Ink.faint) } }
             }
-            Text(d.link.isEmpty
-                 ? "Preço manual: \(Fmt.eur(d.price)). Podes corrigir em Editar."
-                 : "Preço do link: \(Fmt.eur(d.price)) — atualiza ao abrir a app. Corrigível em Editar.")
+            if d.hasPriceEvidence {
+                PriceEvidenceChip(source: d.priceSource, hasRule: d.hasPriceRule)
+                if let evidence = d.priceEvidence {
+                    Text(evidence).font(.mono(11)).foregroundStyle(Ink.faint)
+                        .lineLimit(2)
+                }
+            }
+            Text(priceNote(d))
                 .font(.system(size: 14)).foregroundStyle(Ink.dim)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .glassCard(radius: 20)
     }
 
     @ViewBuilder private func actionsSection(_ d: Dream) -> some View {
+        LiquidGlassGroup(spacing: 10) {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 actionButton("arrow.up", "Prioridade") { store.movePriority(d.id, up: true) }
@@ -461,8 +540,9 @@ struct DreamPreviewView: View {
                 Text("Apagar sonho").font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity).padding(.vertical, 13)
-                    .background(Color.red.opacity(0.10), in: Capsule())
+                    .liquidGlassCapsule(tint: Color.red.opacity(0.22), glow: false)
             }
+        }
         }
     }
 
@@ -474,9 +554,9 @@ struct DreamPreviewView: View {
             }
             .foregroundStyle(Ink.text)
             .frame(maxWidth: .infinity).padding(.vertical, 12)
-            .background(Ink.surface, in: Capsule())
-            .overlay(Capsule().stroke(Ink.hair, lineWidth: 1))
+            .liquidGlassCapsule()
         }
+        .buttonStyle(PressScaleStyle())
     }
 }
 
@@ -570,7 +650,10 @@ struct RhythmView: View {
                         .animation(.spring(response: 0.8, dampingFraction: 0.9), value: lastWeeks.map { $0.1 })
                     }
                 }
-                VStack(alignment: .leading, spacing: 14) {
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .glassCard(radius: 20)
+                VStack(alignment: .leading, spacing: 12) {
                     Text("Cada sonho").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
                     ForEach(store.activeDreams) { d in
                         Button { open(d) } label: {
@@ -585,8 +668,11 @@ struct RhythmView: View {
                                 DreamProgress(progress: d.progress)
                                 Text(forecastLine(d)).font(.system(size: 13)).foregroundStyle(Ink.dim)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .glassCard(radius: 16)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressScaleStyle())
                     }
                     if store.activeDreams.isEmpty {
                         Text("Sem sonhos ainda — o ritmo começa no primeiro.")
@@ -614,7 +700,6 @@ struct RhythmView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Ink.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Ink.hairSoft, lineWidth: 1))
+        .glassCard(radius: 16)
     }
 }
