@@ -13,3 +13,5 @@ números contam e o progresso anima ao guardar, haptics nas ações.
 Preço só com evidência verificada (/price estrito → /price/ai xkiro :free
 com key no Keychain; refresh /price/watch com regra guardada), nunca
 inventado. OTA /config Cloudflare para coisas simples sem IPA novo.
+
+Build 4.1 (9): tutorial, blobs, estilos.
