@@ -84,7 +84,7 @@ struct RootView: View {
         .fullScreenCover(item: $selected) { dream in
             DreamPreviewView(dreamID: dream.id).environmentObject(store)
         }
-        .task { await refreshPrices() }
+        .task { await store.refreshConfig(); await refreshPrices() }
     }
 
     private func screen<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -166,7 +166,7 @@ struct DreamsView: View {
                         }
                     }
                     .padding(.top, 22)
-                    if store.activeDreams.count <= 2 { nextMilestone }
+                    if store.activeDreams.count <= 2 && store.config.ui.showNextMilestone { nextMilestone }
                 }
                 Spacer(minLength: 32)
             }
@@ -210,7 +210,7 @@ struct DreamsView: View {
                 .frame(width: 118, height: 118)
                 .liquidGlass(in: Circle(), tint: Ink.blue.opacity(0.14),
                              interactive: false, elevated: true)
-            Text("Imagine it yours.")
+            Text(store.config.messages.emptyDreams)
                 .font(.system(size: 22, weight: .semibold)).foregroundStyle(Ink.text)
             Text("Toca no + e guarda o primeiro sonho —\ncom foto, preço real e um plano.")
                 .font(.system(size: 15)).foregroundStyle(Ink.dim)
@@ -222,6 +222,7 @@ struct DreamsView: View {
 }
 
 struct DreamCard: View {
+    @EnvironmentObject var store: Store
     var dream: Dream
     var action: () -> Void
     var body: some View {
@@ -243,9 +244,11 @@ struct DreamCard: View {
                     CountUp(value: dream.progress * 100) { "\(Int($0.rounded()))%" }
                         .font(.mono(19, .bold)).foregroundStyle(Ink.blue)
                         .animation(.spring(response: 0.8, dampingFraction: 0.9), value: dream.progress)
-                    Text(dreamWhisper(dream))
-                        .font(.system(size: 13, weight: .medium)).foregroundStyle(Ink.dim)
-                        .lineLimit(1)
+                    if store.config.ui.showWhisper {
+                        Text(dreamWhisper(dream))
+                            .font(.system(size: 13, weight: .medium)).foregroundStyle(Ink.dim)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 4)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(Fmt.eur(dream.saved)).font(.mono(16, .semibold)).foregroundStyle(Ink.text)

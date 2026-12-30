@@ -106,6 +106,58 @@ struct AppState: Codable {
     var lastSync: Date? = nil
 }
 
+
+// MARK: - OTA config (Cloudflare /config, sem IPA novo)
+// Coisas simples mudam no servidor e chegam ao abrir o app: modelo da IA,
+// flags de UI, cor de destaque, textos, aviso. Código nativo Swift NÃO
+// muda por OTA (limite do iOS) — feature nova continua a precisar de IPA.
+struct RemoteConfig: Codable, Equatable {
+    struct AI: Codable, Equatable { var model: String = "qwen/qwen3-omni-flash:free" }
+    struct UI: Codable, Equatable {
+        var accentHex: String = "#2979FF"
+        var showWhisper: Bool = true
+        var showNextMilestone: Bool = true
+    }
+    struct Messages: Codable, Equatable {
+        var updateNotice: String = ""
+        var emptyDreams: String = "Imagine it yours."
+    }
+    var configVersion: Int = 1
+    var ai = AI(); var ui = UI(); var messages = Messages()
+    var minAppVersion: String = "3.3"
+    // Decode tolerante: campos novos no servidor não partem apps antigos.
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        configVersion = try c.decodeIfPresent(Int.self, forKey: .configVersion) ?? 1
+        ai = try c.decodeIfPresent(AI.self, forKey: .ai) ?? AI()
+        ui = try c.decodeIfPresent(UI.self, forKey: .ui) ?? UI()
+        messages = try c.decodeIfPresent(Messages.self, forKey: .messages) ?? Messages()
+        minAppVersion = try c.decodeIfPresent(String.self, forKey: .minAppVersion) ?? "3.3"
+    }
+}
+extension RemoteConfig.AI {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        model = try c.decodeIfPresent(String.self, forKey: .model) ?? "qwen/qwen3-omni-flash:free"
+    }
+}
+extension RemoteConfig.UI {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        accentHex = try c.decodeIfPresent(String.self, forKey: .accentHex) ?? "#2979FF"
+        showWhisper = try c.decodeIfPresent(Bool.self, forKey: .showWhisper) ?? true
+        showNextMilestone = try c.decodeIfPresent(Bool.self, forKey: .showNextMilestone) ?? true
+    }
+}
+extension RemoteConfig.Messages {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        updateNotice = try c.decodeIfPresent(String.self, forKey: .updateNotice) ?? ""
+        emptyDreams = try c.decodeIfPresent(String.self, forKey: .emptyDreams) ?? "Imagine it yours."
+    }
+}
+
 // MARK: - Formatação
 
 enum Fmt {
@@ -126,6 +178,7 @@ enum Fmt {
 final class Store: ObservableObject {
     @Published var state = AppState() { didSet { save() } }
     @Published var toast: String? = nil
+    @Published var config = RemoteConfig()
     private var loading = false
     private let file: URL = {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -133,6 +186,11 @@ final class Store: ObservableObject {
     }()
 
     init() {
+        if let data = UserDefaults.standard.data(forKey: "sonha-ota-config"),
+           let c = try? JSONDecoder().decode(RemoteConfig.self, from: data) {
+            config = c
+            UserDefaults.standard.set(c.ui.accentHex, forKey: "sonha-accent-hex")
+        }
         loading = true
         if let data = try? Data(contentsOf: file),
            let s = try? JSONDecoder().decode(AppState.self, from: data) {
@@ -157,6 +215,21 @@ final class Store: ObservableObject {
         d?.set(top?.name ?? "Sonha", forKey: "widget.name")
         d?.set(top?.progress ?? 0, forKey: "widget.progress")
         d?.set(top.map { Fmt.eur($0.remaining) } ?? "", forKey: "widget.remaining")
+    }
+
+    /// OTA: busca /config, guarda cache e aplica (flags/cor/textos/modelo).
+    func refreshConfig() async {
+        guard let url = URL(string: PriceService.apiBase + "/config") else { return }
+        var req = URLRequest(url: url); req.timeoutInterval = 8
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let c = try? JSONDecoder().decode(RemoteConfig.self, from: data)
+        else { return }
+        config = c
+        UserDefaults.standard.set(data, forKey: "sonha-ota-config")
+        UserDefaults.standard.set(c.ui.accentHex, forKey: "sonha-accent-hex")
+        if !c.messages.updateNotice.isEmpty { show(c.messages.updateNotice) }
     }
 
     var activeDreams: [Dream] {

@@ -11,9 +11,14 @@ enum Ink {
     static let faint = Color.white.opacity(0.38)
     static let hair = Color.white.opacity(0.16)
     static let hairSoft = Color.white.opacity(0.07)   // bordas quase invisíveis
-    static let blue = Color(red: 0.16, green: 0.47, blue: 1.0)      // #2979FF
+    /// Azul de destaque — pode mudar por OTA (/config ui.accentHex).
+    static var blue: Color {
+        if let hex = UserDefaults.standard.string(forKey: "sonha-accent-hex"),
+           let c = Color(hex: hex) { return c }
+        return Color(red: 0.16, green: 0.47, blue: 1.0) // #2979FF
+    }
     static let blueLight = Color(red: 0.45, green: 0.68, blue: 1.0) // reflexo do vidro
-    static let blueSoft = Color(red: 0.16, green: 0.47, blue: 1.0).opacity(0.16)
+    static var blueSoft: Color { blue.opacity(0.16) }
 }
 
 extension Font {
@@ -377,5 +382,16 @@ extension View {
     /// Largura de leitura: centra em ecrãs largos, respira nos estreitos.
     func readableWidth() -> some View {
         frame(maxWidth: 560).frame(maxWidth: .infinity)
+    }
+}
+
+extension Color {
+    init?(hex: String) {
+        var t = hex.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("#") { t.removeFirst() }
+        guard t.count == 6, let v = UInt64(t, radix: 16) else { return nil }
+        self.init(red: Double((v >> 16) & 0xff) / 255,
+                  green: Double((v >> 8) & 0xff) / 255,
+                  blue: Double(v & 0xff) / 255)
     }
 }
