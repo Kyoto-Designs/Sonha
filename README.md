@@ -34,3 +34,4 @@ Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
 Preço só com evidência verificada no backend, nunca inventado — mas
 isso já não se diz ao utilizador: "Preço da página da loja".
 
+
