@@ -257,23 +257,34 @@ struct DreamsTotalHeader: View {
     let totalTarget: Double
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("Total guardado")).font(.system(size: 14)).foregroundStyle(Ink.dim)
-                CountUp(value: totalSaved) { Fmt.eur($0) }
-                    .font(.system(size: 30, weight: .bold)).foregroundStyle(Ink.text)
-                    .animation(.spring(response: 0.7, dampingFraction: 0.9),
-                               value: totalSaved)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Total guardado")).font(.system(size: 14)).foregroundStyle(Ink.dim)
+                    CountUp(value: totalSaved) { Fmt.eur($0) }
+                        .font(.system(size: 32, weight: .bold)).foregroundStyle(Ink.text)
+                        .animation(.spring(response: 0.7, dampingFraction: 0.9),
+                                   value: totalSaved)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(L("Objetivo")).font(.system(size: 14)).foregroundStyle(Ink.dim)
+                    Text(Fmt.eur(totalTarget))
+                        .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                        .monospacedDigit()
+                    if totalTarget > 0 {
+                        Text("\(Int(totalSaved / totalTarget * 100))%")
+                            .font(.mono(14, .bold)).foregroundStyle(Ink.blue)
+                    }
+                }
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(L("Objetivo")).font(.system(size: 14)).foregroundStyle(Ink.dim)
-                Text(Fmt.eur(totalTarget))
-                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                    .monospacedDigit()
+            if totalTarget > 0 {
+                DreamProgress(progress: totalSaved / totalTarget, height: 7)
             }
         }
-        .padding(.horizontal, 4).padding(.vertical, 10)
+        .padding(18)
+        .glassSurface(radius: 24, tinted: true)
+        .padding(.vertical, 6)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .anchorPreference(key: CoachAnchorKey.self, value: .bounds) {
@@ -401,12 +412,26 @@ struct DreamRow: View {
                                        value: dream.progress)
                     }
                 }
-                Text(Lf("%@ de %@", Fmt.eur(dream.saved), Fmt.eur(dream.target)))
-                    .font(.system(size: 14)).foregroundStyle(Ink.dim).monospacedDigit()
-                DreamProgress(progress: dream.progress)
+                HStack(spacing: 8) {
+                    Label(L(dream.category.rawValue), systemImage: dream.category.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Ink.blue)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Ink.surfaceTint, in: Capsule())
+                    Text(Lf("%@ de %@", Fmt.eur(dream.saved), Fmt.eur(dream.target)))
+                        .font(.system(size: 14)).foregroundStyle(Ink.dim).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                DreamProgress(progress: dream.progress, height: 6)
             }
         }
-        .padding(.vertical, 10)
+        .padding(14)
+        .background(Ink.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Ink.hair, lineWidth: 1)
+        }
+        .padding(.vertical, 5)
         .accessibilityElement()
         .accessibilityLabel(Lf("%@, %d por cento, %@ de %@", dream.name,
                                Int(dream.progress * 100),
@@ -437,7 +462,15 @@ struct DreamDetailView: View {
                         DreamImage(dream: d)
                             .frame(height: 240)
                             .frame(maxWidth: .infinity)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(alignment: .bottomLeading) {
+                                Label(L(d.category.rawValue), systemImage: d.category.symbol)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12).padding(.vertical, 7)
+                                    .glassSurface(radius: 999, tinted: true)
+                                    .padding(14)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
@@ -469,14 +502,25 @@ struct DreamDetailView: View {
 
                     if !d.done {
                         Section(L("Guardar")) {
-                            HStack(spacing: 10) {
+                            // 2x2: "+€ 20,00" em 4 colunas quebrava em
+                            // duas linhas (screenshots 5.0). Valor curto,
+                            // uma linha só, alvo grande (uidesign.tips).
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                                                GridItem(.flexible(), spacing: 10)],
+                                      spacing: 10) {
                                 ForEach([5.0, 10, 20, 50], id: \.self) { v in
                                     Button { save(v, d) } label: {
-                                        Text("+\(Fmt.eur(v))")
-                                            .font(.system(size: 16, weight: .semibold))
-                                            .foregroundStyle(Ink.text)
-                                            .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                            .glassSurface(radius: 12)
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 14, weight: .bold))
+                                            Text(Fmt.eur(v))
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.75)
+                                        }
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(v == 50 ? Color.white : Ink.text)
+                                        .frame(maxWidth: .infinity, minHeight: 52)
+                                        .glassSurface(radius: 16, tinted: v == 50)
                                     }
                                     .buttonStyle(PressScaleStyle())
                                     .accessibilityLabel(Lf("Guardar %@ agora", Fmt.eur(v)))
@@ -727,7 +771,8 @@ struct RhythmView: View {
                             BarMark(x: .value(L("Semana"), pair.element.0), y: .value("€", pair.element.1),
                                     width: .ratio(0.55))
                                 .foregroundStyle(pair.offset == lastWeeks.count - 1
-                                                 ? Ink.blue : Ink.blue.opacity(0.35))
+                                                 ? AnyShapeStyle(Ink.gradient)
+                                                 : AnyShapeStyle(Ink.blue.opacity(0.35)))
                                 .cornerRadius(4)
                                 .annotation(position: .top, spacing: 4) {
                                     if pair.offset == lastWeeks.count - 1 && pair.element.1 > 0 {

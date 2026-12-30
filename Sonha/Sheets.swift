@@ -169,7 +169,7 @@ struct DreamFormView: View {
                 }
             }
             .plainList()
-            .background(Ink.bg)
+            .background { SonhaBackground() }
             .navigationTitle(existing == nil ? L("Novo sonho") : L("Editar sonho"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -492,14 +492,14 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("[Dream] 5.0")
+                    Text("[Dream] 5.1")
                         .font(.system(size: 14, weight: .semibold))
                     Text(L("Só sonhos, no teu estilo."))
                         .font(.system(size: 13)).foregroundStyle(Ink.dim)
                 }
             }
             .plainList()
-            .background(Ink.bg)
+            .background { SonhaBackground() }
             .navigationTitle(L("Ajustes"))
             .onAppear { hasXkiroKey = XkiroKeychain.hasKey }
             .alert(L("Trazer cópia"), isPresented: $showImport) {

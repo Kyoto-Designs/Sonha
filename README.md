@@ -1,4 +1,4 @@
-# [Dream] 5.0 (build 12)
+# [Dream] 5.1 (build 13)
 
 Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
 (iOS 26, botão + circular via papel .search); vidro só em controlos
@@ -43,3 +43,9 @@ isso já não se diz ao utilizador: "Preço da página da loja".
 
 
 
+
+5.1 — vida e cor (uidesign.tips): base com tinta fria (nunca preto
+puro), luz ambiente estática do accent para o Liquid Glass refratar,
+gradiente accent->violeta no progresso/botão principal/gráfico,
+cartões com chip de categoria, total em vidro tingido, e botões de
+guardar em grelha 2x2 (o "+€ 20,00" em 4 colunas quebrava).

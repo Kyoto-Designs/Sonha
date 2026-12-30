@@ -21,7 +21,11 @@ enum ThemeMode: String, CaseIterable, Identifiable {
 }
 enum Ink {
     // Cores adaptativas: seguem o tema (sistema/claro/escuro) sem ifs nas telas.
-    static let bg = Color(UIColor { $0.userInterfaceStyle == .dark ? .black : .white })
+    // Nunca preto/branco puros (uidesign.tips): base com tinta fria,
+    // para o vidro e a cor terem onde viver sem virar desenho animado.
+    static let bg = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.02, green: 0.03, blue: 0.07, alpha: 1)
+        : UIColor(red: 0.96, green: 0.97, blue: 1.0, alpha: 1) })
     static let surface = Color(UIColor {
         $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.07)
                                        : UIColor.black.withAlphaComponent(0.05) })
@@ -43,6 +47,12 @@ enum Ink {
            let c = Color(hex: hex) { return c }
         return Color(red: 0.16, green: 0.47, blue: 1.0)
     }
+    /// Companheira do accent para gradientes vivos mas sérios.
+    static var blue2: Color { Color(red: 0.55, green: 0.36, blue: 1.0) }
+    static var gradient: LinearGradient {
+        LinearGradient(colors: [blue, blue2], startPoint: .leading, endPoint: .trailing)
+    }
+    static var surfaceTint: Color { blue.opacity(0.10) }
 }
 
 /// Superfície de vidro no estilo escolhido em Ajustes.
@@ -113,12 +123,21 @@ struct InfoRow: View {
 }
 
 /// Fundo simples: preto/branco puro conforme o tema (blobs removidos na 4.1.1).
+/// Fundo vivo sem blobs animados: luz ambiente estática do accent
+/// (topo) + companheira (baixo), para o Liquid Glass refratar cor.
+/// Sério e profissional, mas nunca morto.
 struct SonhaBackground: View {
     var body: some View {
-        Ink.bg
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        ZStack {
+            Ink.bg
+            RadialGradient(colors: [Ink.blue.opacity(0.28), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 520)
+            RadialGradient(colors: [Ink.blue2.opacity(0.20), .clear],
+                           center: .bottomTrailing, startRadius: 0, endRadius: 560)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -136,8 +155,9 @@ struct DreamProgress: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(onDark ? Color.white.opacity(0.18) : Ink.hair)
-                    Capsule().fill(Ink.blue)
+                    Capsule().fill(Ink.gradient)
                         .frame(width: max(0, geo.size.width * CGFloat(clamped)))
+                        .shadow(color: Ink.blue.opacity(0.55), radius: 6, y: 1)
                     // marcas a cada 10%
                     ForEach(1..<10, id: \.self) { i in
                         Rectangle()
@@ -192,10 +212,11 @@ struct DreamImage: View {
     }
     private var placeholder: some View {
         ZStack {
-            Ink.surface
-            Text(String(dream.name.prefix(1)).uppercased())
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(Ink.dim)
+            LinearGradient(colors: [Ink.blue.opacity(0.85), Ink.blue2.opacity(0.85)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: dream.category.symbol)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
         }
     }
 }
@@ -259,9 +280,17 @@ struct PrimaryButton: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(enabled ? Ink.blue : Ink.surface,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.vertical, 15)
+                .background {
+                    if enabled {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Ink.gradient)
+                            .shadow(color: Ink.blue.opacity(0.45), radius: 14, y: 6)
+                    } else {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Ink.surface)
+                    }
+                }
         }
         .buttonStyle(PressScaleStyle())
         .disabled(!enabled)
