@@ -1,4 +1,4 @@
-# [Dream] 5.1 (build 13)
+# [Dream] 5.2 (build 14)
 
 Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
 (iOS 26, botão + circular via papel .search); vidro só em controlos
@@ -54,3 +54,14 @@ Site: https://dream.lembre-pan.workers.dev/
 Rotina diária: +0.1 por atualização (UI/ícones/temas e correções);
 número inteiro novo = função nova. Cada atualização muda este README
 e o site do projeto.
+
+
+5.2 — declutter total (pedido do Pan, hoje): o detalhe do sonho
+mostra só o importante — foto funde no fundo na metade de cima,
+blur da foto em baixo, janela de vidro na fronteira com
+salvo/meta/progresso/%, botão azul largo "Adicionar" que expande
+em janela Liquid Glass transparente com valores fixos e slider.
+Previsão/ritmo/preço foram para Detalhes e os movimentos para a
+sua tela. Ajustes e Ritmo por categorias tipo Ajustes do iPhone:
+à vista só as portas (Estilo/Avisos/Arquivados/Avançado/Sobre e
+semana/cada sonho/histórico), o resto escondido nas suas telas.

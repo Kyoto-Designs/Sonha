@@ -15,6 +15,9 @@ func Lf(_ key: String, _ args: CVarArg...) -> String {
 }
 enum L10n { static let table: [String: [String: String]] = Dictionary([
     ("Sonhos", ["en": "Dreams", "de": "Träume", "it": "Sogni", "es": "Sueños", "fr": "Rêves"]),
+    ("Adicionar", ["en": "Add", "de": "Hinzufügen", "it": "Aggiungi", "es": "Añadir", "fr": "Ajouter"]),
+    ("Detalhes", ["en": "Details", "de": "Details", "it": "Dettagli", "es": "Detalles", "fr": "Détails"]),
+    ("Sobre", ["en": "About", "de": "Info", "it": "Info", "es": "Acerca de", "fr": "À propos"]),
     ("Ritmo", ["en": "Rhythm", "de": "Rhythmus", "it": "Ritmo", "es": "Ritmo", "fr": "Rythme"]),
     ("Ajustes", ["en": "Settings", "de": "Einstellungen", "it": "Impostazioni", "es": "Ajustes", "fr": "Réglages"]),
     ("Novo sonho", ["en": "New dream", "de": "Neuer Traum", "it": "Nuovo sogno", "es": "Nuevo sueño", "fr": "Nouveau rêve"]),

@@ -285,15 +285,55 @@ struct EditDreamView: View {
     var body: some View { DreamFormView(existing: dream) }
 }
 
-// MARK: - Ajustes (formulário nativo)
+// MARK: - Ajustes (5.2: categorias tipo Ajustes do iPhone)
+// À vista só as portas: Estilo, Avisos, Arquivados, Avançado, Sobre.
+// Cada categoria é a sua tela; nada fica tudo numa tela só.
 
 struct SettingsView: View {
-    @EnvironmentObject var store: Store
-    @State private var syncing = false
-    @State private var importText = ""
-    @State private var showImport = false
-    @State private var xkiroField = ""
-    @State private var hasXkiroKey = XkiroKeychain.hasKey
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    NavigationLink {
+                        StyleSettingsView()
+                    } label: {
+                        Label(L("Estilo"), systemImage: "paintpalette.fill")
+                    }
+                    NavigationLink {
+                        AlertsSettingsView()
+                    } label: {
+                        Label(L("Avisos"), systemImage: "bell.fill")
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        ArchivedSettingsView()
+                    } label: {
+                        Label(L("Arquivados"), systemImage: "archivebox.fill")
+                    }
+                    NavigationLink {
+                        AdvancedSettingsView()
+                    } label: {
+                        Label(L("Avançado"), systemImage: "gearshape.fill")
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        AboutSettingsView()
+                    } label: {
+                        Label(L("Sobre"), systemImage: "info.circle.fill")
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .plainList()
+            .background { SonhaBackground() }
+            .navigationTitle(L("Ajustes"))
+        }
+    }
+}
+
+struct StyleSettingsView: View {
     @AppStorage("sonha-theme") private var themeRaw = ThemeMode.system.rawValue
     @AppStorage("sonha-glass-style") private var glassRaw = GlassStyle.liquid.rawValue
     @AppStorage("sonha-user-accent-hex") private var userAccent = ""
@@ -302,213 +342,245 @@ struct SettingsView: View {
     @State private var customAccent = Ink.blue
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker(L("Tema"), selection: $themeRaw) {
-                        ForEach(ThemeMode.allCases) { t in Text(t.label).tag(t.rawValue) }
+        Form {
+            Section {
+                Picker(L("Tema"), selection: $themeRaw) {
+                    ForEach(ThemeMode.allCases) { t in Text(t.label).tag(t.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                Toggle("Liquid Glass", isOn: Binding(
+                    get: { glassRaw == GlassStyle.liquid.rawValue },
+                    set: { glassRaw = $0 ? GlassStyle.liquid.rawValue : GlassStyle.frosty.rawValue }))
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles").foregroundStyle(Ink.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(glassRaw == GlassStyle.liquid.rawValue ? "Liquid Glass" : "Frosty Glass")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(glassRaw == GlassStyle.liquid.rawValue
+                             ? L("Vidro que reage ao toque.")
+                             : L("Vidro calmo, só desfocado."))
+                            .font(.system(size: 13)).foregroundStyle(Ink.dim)
                     }
-                    .pickerStyle(.segmented)
-                    Toggle("Liquid Glass", isOn: Binding(
-                        get: { glassRaw == GlassStyle.liquid.rawValue },
-                        set: { glassRaw = $0 ? GlassStyle.liquid.rawValue : GlassStyle.frosty.rawValue }))
-                    HStack(spacing: 12) {
-                        Image(systemName: "sparkles").foregroundStyle(Ink.blue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(glassRaw == GlassStyle.liquid.rawValue ? "Liquid Glass" : "Frosty Glass")
-                                .font(.system(size: 15, weight: .semibold))
-                            Text(glassRaw == GlassStyle.liquid.rawValue
-                                 ? L("Vidro que reage ao toque.")
-                                 : L("Vidro calmo, só desfocado."))
-                                .font(.system(size: 13)).foregroundStyle(Ink.dim)
-                        }
-                        Spacer()
-                        Text("Aa").font(.system(size: 17, weight: .bold))
-                            .frame(width: 52, height: 52)
-                            .glassSurface(radius: 999, tinted: true)
-                    }
-                    .animation(.spring(response: 0.45, dampingFraction: 0.88), value: glassRaw)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(L("Cor de destaque")).font(.system(size: 15))
-                        HStack(spacing: 12) {
-                            ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4"], id: \.self) { hex in
-                                Button {
-                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                                        userAccent = hex
-                                        if let c = Color(hex: hex) { customAccent = c }
+                    Spacer()
+                    Text("Aa").font(.system(size: 17, weight: .bold))
+                        .frame(width: 52, height: 52)
+                        .glassSurface(radius: 999, tinted: true)
+                }
+                .animation(.spring(response: 0.45, dampingFraction: 0.88), value: glassRaw)
+            }
+            Section(L("Cor de destaque")) {
+                HStack(spacing: 12) {
+                    ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4"], id: \.self) { hex in
+                        Button {
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                userAccent = hex
+                                if let c = Color(hex: hex) { customAccent = c }
+                            }
+                        } label: {
+                            Circle().fill(Color(hex: hex) ?? .blue)
+                                .frame(width: 34, height: 34)
+                                .overlay {
+                                    if userAccent == hex {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundStyle(.white)
                                     }
-                                } label: {
-                                    Circle().fill(Color(hex: hex) ?? .blue)
-                                        .frame(width: 34, height: 34)
-                                        .overlay {
-                                            if userAccent == hex {
-                                                Image(systemName: "checkmark")
-                                                    .font(.system(size: 14, weight: .bold))
-                                                    .foregroundStyle(.white)
-                                            }
-                                        }
-                                        .scaleEffect(userAccent == hex ? 1.12 : 1)
                                 }
-                                .buttonStyle(PressScaleStyle())
-                                .accessibilityLabel(L("Cor de destaque"))
-                            }
-                            Spacer()
-                            ColorPicker("", selection: $customAccent, supportsOpacity: false)
-                                .labelsHidden()
-                                .onChange(of: customAccent) { _, c in userAccent = c.hexString }
-                                .accessibilityLabel(L("Cor personalizada"))
+                                .scaleEffect(userAccent == hex ? 1.12 : 1)
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .accessibilityLabel(L("Cor de destaque"))
+                    }
+                    Spacer()
+                    ColorPicker("", selection: $customAccent, supportsOpacity: false)
+                        .labelsHidden()
+                        .onChange(of: customAccent) { _, c in userAccent = c.hexString }
+                        .accessibilityLabel(L("Cor personalizada"))
+                }
+                .padding(.vertical, 4)
+            }
+            Section(L("Ícone do app")) {
+                AppIconPicker()
+                    .padding(.vertical, 4)
+            }
+            Section {
+                Button(L("Ver introdução outra vez")) { introDone = false; tutorialDone = false }
+                Button(L("Ver tutorial outra vez")) { tutorialDone = false }
+            }
+        }
+        .plainList()
+        .background { SonhaBackground() }
+        .navigationTitle(L("Estilo"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct AlertsSettingsView: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("Notificações de progresso"), isOn: Binding(
+                    get: { store.state.notificationsEnabled },
+                    set: { on in
+                        if on { store.requestNotifications() }
+                        else { store.state.notificationsEnabled = false }
+                    }))
+                Toggle(L("Alerta de queda de preço"), isOn: $store.state.priceAlertsEnabled)
+            }
+        }
+        .plainList()
+        .background { SonhaBackground() }
+        .navigationTitle(L("Avisos"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct ArchivedSettingsView: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        List {
+            let archived = store.state.dreams.filter { $0.archived }
+            if archived.isEmpty {
+                Text(L("Nenhum sonho arquivado.")).foregroundStyle(Ink.dim)
+            } else {
+                ForEach(archived) { d in
+                    HStack {
+                        Text(d.name).lineLimit(1)
+                        Spacer()
+                        Button(L("Restaurar")) {
+                            var x = d; x.archived = false; store.updateDream(x)
+                            store.show(Lf("Restaurado — %@", d.name))
+                        }
+                        .foregroundStyle(Ink.blue)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) { store.deleteDream(d.id) } label: {
+                            Label(L("Apagar"), systemImage: "trash")
                         }
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(L("Ícone do app")).font(.system(size: 15))
-                        AppIconPicker()
-                    }
-                    Button(L("Ver introdução outra vez")) { introDone = false; tutorialDone = false }
-                    Button(L("Ver tutorial outra vez")) { tutorialDone = false }
-                } header: {
-                    Text(L("Estilo"))
-                }
-
-                Section(L("Avisos")) {
-                    Toggle(L("Notificações de progresso"), isOn: Binding(
-                        get: { store.state.notificationsEnabled },
-                        set: { on in
-                            if on { store.requestNotifications() }
-                            else { store.state.notificationsEnabled = false }
-                        }))
-                    Toggle(L("Alerta de queda de preço"), isOn: $store.state.priceAlertsEnabled)
-                }
-
-                // Avançado escondido: linguagem simples, só quem procura encontra.
-                Section {
-                    DisclosureGroup(L("Avançado")) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(L("Ajuda extra para preços"))
-                                .font(.system(size: 15, weight: .semibold))
-                            HStack(spacing: 8) {
-                                Circle().fill(hasXkiroKey ? Ink.blue : Ink.faint)
-                                    .frame(width: 8, height: 8)
-                                Text(hasXkiroKey ? L("Ligada") : L("Não ligada"))
-                                    .font(.system(size: 15, weight: .medium))
-                            }
-                            SecureField(L("Cola a tua chave…"), text: $xkiroField)
-                                .textContentType(.password)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                                .font(.mono(14))
-                            Button(hasXkiroKey ? L("Substituir chave") : L("Guardar chave")) {
-                                if XkiroKeychain.save(xkiroField) {
-                                    xkiroField = ""; hasXkiroKey = true
-                                    store.show(L("Chave guardada ✓"))
-                                } else {
-                                    store.show(L("Não consegui guardar a chave"))
-                                }
-                            }
-                            .disabled(xkiroField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            if hasXkiroKey {
-                                Button(L("Apagar chave"), role: .destructive) {
-                                    XkiroKeychain.delete()
-                                    xkiroField = ""; hasXkiroKey = false
-                                    store.show(L("Chave apagada"))
-                                }
-                            }
-                            Text(L("Ajuda a encontrar o preço quando a página o esconde. A chave fica só neste iPhone."))
-                                .font(.system(size: 13)).foregroundStyle(Ink.dim)
-                        }
-                        .padding(.vertical, 4)
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(L("Guardar noutro aparelho"))
-                                .font(.system(size: 15, weight: .semibold))
-                            if store.state.syncID.isEmpty {
-                                Button(L("Criar chave")) {
-                                    store.state.syncID = "sonha-" + String(UUID().uuidString.prefix(8)).lowercased()
-                                    store.state.syncKey = UUID().uuidString + UUID().uuidString
-                                    store.show(L("Chave criada"))
-                                }
-                            } else {
-                                HStack(spacing: 8) {
-                                    Circle().fill(Ink.blue).frame(width: 8, height: 8)
-                                    Text(store.state.lastSync.map {
-                                        Lf("Ligado · %@", Fmt.date($0))
-                                    } ?? L("Ligado"))
-                                        .font(.system(size: 15, weight: .medium))
-                                }
-                                Button(syncing ? L("A guardar…") : L("Enviar cópia")) {
-                                    Task { await push() }
-                                }
-                                .disabled(syncing)
-                                Button(L("Trazer de volta")) {
-                                    Task { await pull() }
-                                }
-                                .disabled(syncing)
-                            }
-                            Text(L("Uma cópia dos teus sonhos, protegida pela tua chave."))
-                                .font(.system(size: 13)).foregroundStyle(Ink.dim)
-                        }
-                        .padding(.vertical, 4)
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(L("Os teus dados"))
-                                .font(.system(size: 15, weight: .semibold))
-                            ShareLink(item: store.exportJSON()) {
-                                Label(L("Exportar cópia"), systemImage: "square.and.arrow.up")
-                            }
-                            Button {
-                                showImport = true
-                            } label: {
-                                Label(L("Trazer cópia"), systemImage: "square.and.arrow.down")
-                            }
-                            ShareLink(item: store.exportCSV()) {
-                                Label(L("Exportar movimentos"), systemImage: "tablecells")
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-
-                Section(L("Arquivados")) {
-                    let archived = store.state.dreams.filter { $0.archived }
-                    if archived.isEmpty {
-                        Text(L("Nenhum sonho arquivado.")).foregroundStyle(Ink.dim)
-                    } else {
-                        ForEach(archived) { d in
-                            HStack {
-                                Text(d.name).lineLimit(1)
-                                Spacer()
-                                Button(L("Restaurar")) {
-                                    var x = d; x.archived = false; store.updateDream(x)
-                                    store.show(Lf("Restaurado — %@", d.name))
-                                }
-                                .foregroundStyle(Ink.blue)
-                            }
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { store.deleteDream(d.id) } label: {
-                                    Label(L("Apagar"), systemImage: "trash")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    Text("[Dream] 5.1")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(L("Só sonhos, no teu estilo."))
-                        .font(.system(size: 13)).foregroundStyle(Ink.dim)
                 }
             }
-            .plainList()
-            .background { SonhaBackground() }
-            .navigationTitle(L("Ajustes"))
-            .onAppear { hasXkiroKey = XkiroKeychain.hasKey }
-            .alert(L("Trazer cópia"), isPresented: $showImport) {
-                TextField(L("Cola a cópia…"), text: $importText)
-                Button(L("Cancelar"), role: .cancel) {}
-                Button(L("Importar")) {
-                    if !store.importJSON(importText) { store.show(L("Cópia inválida")) }
-                    importText = ""
+        }
+        .listStyle(.insetGrouped)
+        .plainList()
+        .background { SonhaBackground() }
+        .navigationTitle(L("Arquivados"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// Avançado escondido: linguagem simples, só quem procura encontra.
+struct AdvancedSettingsView: View {
+    @EnvironmentObject var store: Store
+    @State private var syncing = false
+    @State private var importText = ""
+    @State private var showImport = false
+    @State private var xkiroField = ""
+    @State private var hasXkiroKey = XkiroKeychain.hasKey
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L("Ajuda extra para preços"))
+                        .font(.system(size: 15, weight: .semibold))
+                    HStack(spacing: 8) {
+                        Circle().fill(hasXkiroKey ? Ink.blue : Ink.faint)
+                            .frame(width: 8, height: 8)
+                        Text(hasXkiroKey ? L("Ligada") : L("Não ligada"))
+                            .font(.system(size: 15, weight: .medium))
+                    }
+                    SecureField(L("Cola a tua chave…"), text: $xkiroField)
+                        .textContentType(.password)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .font(.mono(14))
+                    Button(hasXkiroKey ? L("Substituir chave") : L("Guardar chave")) {
+                        if XkiroKeychain.save(xkiroField) {
+                            xkiroField = ""; hasXkiroKey = true
+                            store.show(L("Chave guardada ✓"))
+                        } else {
+                            store.show(L("Não consegui guardar a chave"))
+                        }
+                    }
+                    .disabled(xkiroField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if hasXkiroKey {
+                        Button(L("Apagar chave"), role: .destructive) {
+                            XkiroKeychain.delete()
+                            xkiroField = ""; hasXkiroKey = false
+                            store.show(L("Chave apagada"))
+                        }
+                    }
+                    Text(L("Ajuda a encontrar o preço quando a página o esconde. A chave fica só neste iPhone."))
+                        .font(.system(size: 13)).foregroundStyle(Ink.dim)
                 }
+                .padding(.vertical, 4)
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L("Guardar noutro aparelho"))
+                        .font(.system(size: 15, weight: .semibold))
+                    if store.state.syncID.isEmpty {
+                        Button(L("Criar chave")) {
+                            store.state.syncID = "sonha-" + String(UUID().uuidString.prefix(8)).lowercased()
+                            store.state.syncKey = UUID().uuidString + UUID().uuidString
+                            store.show(L("Chave criada"))
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Circle().fill(Ink.blue).frame(width: 8, height: 8)
+                            Text(store.state.lastSync.map {
+                                Lf("Ligado · %@", Fmt.date($0))
+                            } ?? L("Ligado"))
+                                .font(.system(size: 15, weight: .medium))
+                        }
+                        Button(syncing ? L("A guardar…") : L("Enviar cópia")) {
+                            Task { await push() }
+                        }
+                        .disabled(syncing)
+                        Button(L("Trazer de volta")) {
+                            Task { await pull() }
+                        }
+                        .disabled(syncing)
+                    }
+                    Text(L("Uma cópia dos teus sonhos, protegida pela tua chave."))
+                        .font(.system(size: 13)).foregroundStyle(Ink.dim)
+                }
+                .padding(.vertical, 4)
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L("Os teus dados"))
+                        .font(.system(size: 15, weight: .semibold))
+                    ShareLink(item: store.exportJSON()) {
+                        Label(L("Exportar cópia"), systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        showImport = true
+                    } label: {
+                        Label(L("Trazer cópia"), systemImage: "square.and.arrow.down")
+                    }
+                    ShareLink(item: store.exportCSV()) {
+                        Label(L("Exportar movimentos"), systemImage: "tablecells")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .plainList()
+        .background { SonhaBackground() }
+        .navigationTitle(L("Avançado"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { hasXkiroKey = XkiroKeychain.hasKey }
+        .alert(L("Trazer cópia"), isPresented: $showImport) {
+            TextField(L("Cola a cópia…"), text: $importText)
+            Button(L("Cancelar"), role: .cancel) {}
+            Button(L("Importar")) {
+                if !store.importJSON(importText) { store.show(L("Cópia inválida")) }
+                importText = ""
             }
         }
     }
@@ -531,5 +603,23 @@ struct SettingsView: View {
             store.migrateToMovements()
             store.show(L("Os teus sonhos voltaram ✓"))
         } catch { store.show(L("Nada encontrado")) }
+    }
+}
+
+struct AboutSettingsView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("[Dream] 5.2")
+                    .font(.system(size: 16, weight: .semibold))
+                Text(L("Só sonhos, no teu estilo."))
+                    .font(.system(size: 14)).foregroundStyle(Ink.dim)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .plainList()
+        .background { SonhaBackground() }
+        .navigationTitle(L("Sobre"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
