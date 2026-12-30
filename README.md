@@ -16,3 +16,5 @@ specular + gradiente (sem glassEffect em listas, por performance), nav com
 pill azul morphing e + em vidro azul com glow, chips/botões interativos com
 sheen no fallback iOS < 26 (tint translúcido, já não cor sólida), toast e chip
 de evidência em vidro azul. Preto/branco/azul, só sonhos.
+
+<!-- 3.2 retrigger -->
