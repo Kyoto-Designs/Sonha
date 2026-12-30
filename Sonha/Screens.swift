@@ -213,48 +213,10 @@ struct DreamsView: View {
                 }
 
                 Section {
-                    ForEach(Array(dreams.enumerated()), id: \.element.id) { pair in
-                        NavigationLink(value: pair.element.id) {
-                            DreamRow(dream: pair.element)
-                                .anchorPreference(key: CoachAnchorKey.self, value: .bounds) { anchor -> [String: Anchor<CGRect>] in
-                                    pair.offset == 0 ? ["row": anchor] : [:]
-                                }
-                        }
-                        .listRowBackground(Color.clear)
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button {
-                                store.contribute(10, to: pair.element.id)
-                                saveTick += 1
-                            } label: { Label("+\(Fmt.eur(10))", systemImage: "plus.circle.fill") }
-                            .tint(Ink.blue)
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { store.deleteDream(pair.element.id) } label: {
-                                Label(L("Apagar"), systemImage: "trash")
-                            }
-                            Button {
-                                var d = pair.element; d.archived = true; store.updateDream(d)
-                                store.show(Lf("Arquivado — %@", pair.element.name), undo: {
-                                    var x = pair.element; x.archived = false
-                                    store.updateDream(x)
-                                })
-                            } label: { Label(L("Arquivar"), systemImage: "archivebox") }
-                            .tint(Color(white: 0.35))
-                        }
-                        .contextMenu {
-                            ForEach([5.0, 10, 20, 50], id: \.self) { v in
-                                Button(Lf("Guardar %@", Fmt.eur(v)), systemImage: "plus.circle") {
-                                    store.contribute(v, to: pair.element.id); saveTick += 1
-                                }
-                            }
-                            Divider()
-                            Button(L("Arquivar"), systemImage: "archivebox") {
-                                var d = pair.element; d.archived = true; store.updateDream(d)
-                            }
-                            Button(L("Apagar"), systemImage: "trash", role: .destructive) {
-                                store.deleteDream(pair.element.id)
-                            }
-                        }
+                    ForEach(dreams) { dream in
+                        DreamListRow(dream: dream,
+                                     isFirst: dream.id == dreams.first?.id,
+                                     saveTick: $saveTick)
                     }
                     .moveDisabled(!query.isEmpty)
                     .onMove { from, to in
@@ -292,6 +254,80 @@ struct DreamsView: View {
             }
             .sensoryFeedback(.success, trigger: saveTick)
         }
+    }
+}
+
+/// Linha da lista de sonhos (link + swipes + menu), fora do body de
+/// DreamsView: inline, o type-checker estourava o tempo a inferir o
+/// ForEach inteiro de uma vez (timeout na antiga linha 247).
+struct DreamListRow: View {
+    @EnvironmentObject var store: Store
+    let dream: Dream
+    let isFirst: Bool
+    @Binding var saveTick: Int
+
+    var body: some View {
+        NavigationLink(value: dream.id) {
+            DreamRow(dream: dream)
+                .anchorPreference(key: CoachAnchorKey.self, value: .bounds) {
+                    anchor -> [String: Anchor<CGRect>] in
+                    isFirst ? ["row": anchor] : [:]
+                }
+        }
+        .listRowBackground(Color.clear)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) { leadingActions }
+        .swipeActions(edge: .trailing) { trailingActions }
+        .contextMenu { menuActions }
+    }
+
+    @ViewBuilder private var leadingActions: some View {
+        Button { save(10) } label: {
+            Label("+\(Fmt.eur(10))", systemImage: "plus.circle.fill")
+        }
+        .tint(Ink.blue)
+    }
+
+    @ViewBuilder private var trailingActions: some View {
+        Button(role: .destructive) { delete() } label: {
+            Label(L("Apagar"), systemImage: "trash")
+        }
+        Button { archive(showUndo: true) } label: {
+            Label(L("Arquivar"), systemImage: "archivebox")
+        }
+        .tint(Color(white: 0.35))
+    }
+
+    @ViewBuilder private var menuActions: some View {
+        ForEach([5.0, 10, 20, 50], id: \.self) { amount in
+            Button(Lf("Guardar %@", Fmt.eur(amount)), systemImage: "plus.circle") {
+                save(amount)
+            }
+        }
+        Divider()
+        Button(L("Arquivar"), systemImage: "archivebox") { archive(showUndo: false) }
+        Button(L("Apagar"), systemImage: "trash", role: .destructive) { delete() }
+    }
+
+    private func save(_ amount: Double) {
+        store.contribute(amount, to: dream.id)
+        saveTick += 1
+    }
+
+    private func archive(showUndo: Bool) {
+        var d = dream
+        d.archived = true
+        store.updateDream(d)
+        guard showUndo else { return }
+        let original = dream
+        store.show(Lf("Arquivado — %@", dream.name), undo: {
+            var x = original
+            x.archived = false
+            store.updateDream(x)
+        })
+    }
+
+    private func delete() {
+        store.deleteDream(dream.id)
     }
 }
 
