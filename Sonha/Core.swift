@@ -76,6 +76,11 @@ struct Dream: Codable, Identifiable, Hashable {
 
 enum TxKind: String, Codable { case expense, income, save, recurring }
 
+/// Um movimento é a fonte de verdade (event-sourcing-lite, 5.0):
+/// `Dream.saved` é só uma projeção recalculada da soma dos movimentos.
+/// `amount` pode ser negativo (correção / retirar). Título vazio ou
+/// sentinela "__…" é renderizado no idioma do sistema, nunca guardado
+/// já traduzido — assim o histórico não vaza português noutro idioma.
 struct Tx: Codable, Identifiable, Hashable {
     var id = UUID()
     var date: Date = Date()
@@ -85,7 +90,39 @@ struct Tx: Codable, Identifiable, Hashable {
     var category: String = "Outro"
     var dreamID: UUID? = nil
     var note: String = ""
+    var editedAt: Date? = nil
+    var origin: String = "manual"   // manual | opening | correction | recurring | roundup
+    var displayTitle: String {
+        switch title {
+        case "", "__save", "Contribuição": return L("Contribuição")
+        case "__opening": return L("Valor inicial")
+        case "__correction": return L("Correção")
+        case "__recurring", "Contribuição recorrente": return L("Contribuição automática")
+        default: return title
+        }
+    }
+    init(id: UUID = UUID(), date: Date = Date(), title: String, amount: Double,
+         kind: TxKind, category: String = "Outro", dreamID: UUID? = nil,
+         note: String = "", editedAt: Date? = nil, origin: String = "manual") {
+        self.id = id; self.date = date; self.title = title; self.amount = amount
+        self.kind = kind; self.category = category; self.dreamID = dreamID
+        self.note = note; self.editedAt = editedAt; self.origin = origin
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        amount = try c.decodeIfPresent(Double.self, forKey: .amount) ?? 0
+        kind = try c.decodeIfPresent(TxKind.self, forKey: .kind) ?? .save
+        category = try c.decodeIfPresent(String.self, forKey: .category) ?? "Outro"
+        dreamID = try c.decodeIfPresent(UUID.self, forKey: .dreamID)
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        editedAt = try c.decodeIfPresent(Date.self, forKey: .editedAt)
+        origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? "manual"
+    }
 }
+typealias Movement = Tx
 
 struct Recurring: Codable, Identifiable, Hashable {
     var id = UUID(); var dreamID: UUID; var amount: Double
@@ -94,7 +131,7 @@ struct Recurring: Codable, Identifiable, Hashable {
 
 struct AppState: Codable {
     var dreams: [Dream] = []
-    var txs: [Tx] = []
+    var txs: [Tx] = []              // movimentos (fonte de verdade)
     var recurring: [Recurring] = []
     var monthlyBudget: Double = 0
     var weeklyGoal: Double = 0
@@ -104,6 +141,23 @@ struct AppState: Codable {
     var syncID: String = ""
     var syncKey: String = ""
     var lastSync: Date? = nil
+    var schemaVersion: Int = 5
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        dreams = try c.decodeIfPresent([Dream].self, forKey: .dreams) ?? []
+        txs = try c.decodeIfPresent([Tx].self, forKey: .txs) ?? []
+        recurring = try c.decodeIfPresent([Recurring].self, forKey: .recurring) ?? []
+        monthlyBudget = try c.decodeIfPresent(Double.self, forKey: .monthlyBudget) ?? 0
+        weeklyGoal = try c.decodeIfPresent(Double.self, forKey: .weeklyGoal) ?? 0
+        roundUpEnabled = try c.decodeIfPresent(Bool.self, forKey: .roundUpEnabled) ?? false
+        notificationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? false
+        priceAlertsEnabled = try c.decodeIfPresent(Bool.self, forKey: .priceAlertsEnabled) ?? true
+        syncID = try c.decodeIfPresent(String.self, forKey: .syncID) ?? ""
+        syncKey = try c.decodeIfPresent(String.self, forKey: .syncKey) ?? ""
+        lastSync = try c.decodeIfPresent(Date.self, forKey: .lastSync)
+        schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 4
+    }
 }
 
 
@@ -161,14 +215,50 @@ extension RemoteConfig.Messages {
 // MARK: - Formatação
 
 enum Fmt {
+    /// Moeda e datas pelo locale do sistema. Os valores são em euros;
+    /// o locale decide símbolo, posição, decimais e formato da data.
+    static var locale: Locale { Locale.current }
     static func eur(_ v: Double) -> String {
-        let f = NumberFormatter(); f.numberStyle = .currency; f.currencyCode = "EUR"
-        f.locale = Locale(identifier: "pt_PT")
+        let f = NumberFormatter(); f.numberStyle = .currency
+        f.currencyCode = "EUR"; f.locale = locale
         return f.string(from: NSNumber(value: v)) ?? String(format: "%.2f €", v)
     }
+    static func signed(_ v: Double) -> String {
+        (v < 0 ? "−" : "+") + eur(abs(v))
+    }
     static func date(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "pt_PT")
-        f.dateFormat = "d MMM yyyy"; return f.string(from: d)
+        let f = DateFormatter(); f.locale = locale
+        f.setLocalizedDateFormatFromTemplate("dMMMyyyy")
+        return f.string(from: d)
+    }
+    static func monthYear(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = locale
+        f.setLocalizedDateFormatFromTemplate("MMMMyyyy")
+        return f.string(from: d).capitalized(with: locale)
+    }
+    static func shortDate(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = locale
+        f.setLocalizedDateFormatFromTemplate("dMMM")
+        return f.string(from: d)
+    }
+    /// "12,50" / "12.50" / "1 234,56" -> Double, pelo separador do locale.
+    static func parseAmount(_ text: String) -> Double {
+        var t = text.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: "\u{202F}", with: "")
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "€", with: "")
+        let dec = locale.decimalSeparator ?? ","
+        let grp = locale.groupingSeparator ?? "."
+        if dec != "." { t = t.replacingOccurrences(of: grp, with: "")
+                              .replacingOccurrences(of: dec, with: ".") }
+        else { t = t.replacingOccurrences(of: ",", with: "") }
+        return Double(t) ?? 0
+    }
+    static func amountText(_ v: Double) -> String {
+        let f = NumberFormatter(); f.numberStyle = .decimal; f.locale = locale
+        f.minimumFractionDigits = 2; f.maximumFractionDigits = 2
+        return f.string(from: NSNumber(value: v)) ?? String(format: "%.2f", v)
     }
 }
 
@@ -178,6 +268,8 @@ enum Fmt {
 final class Store: ObservableObject {
     @Published var state = AppState() { didSet { save() } }
     @Published var toast: String? = nil
+    @Published var toastUndo: (() -> Void)? = nil
+    private var toastToken = 0
     @Published var config = RemoteConfig()
     private var loading = false
     private let file: URL = {
@@ -197,6 +289,7 @@ final class Store: ObservableObject {
             state = s
         }
         loading = false
+        migrateToMovements()
         applyDueRecurring()
         publishWidget()
     }
@@ -212,7 +305,7 @@ final class Store: ObservableObject {
     private func publishWidget() {
         let top = activeDreams.first
         let d = UserDefaults(suiteName: "group.com.kyoto.sonha")
-        d?.set(top?.name ?? "Sonha", forKey: "widget.name")
+        d?.set(top?.name ?? "[Dream]", forKey: "widget.name")
         d?.set(top?.progress ?? 0, forKey: "widget.progress")
         d?.set(top.map { Fmt.eur($0.remaining) } ?? "", forKey: "widget.remaining")
     }
@@ -236,7 +329,66 @@ final class Store: ObservableObject {
         state.dreams.filter { !$0.archived }
             .sorted { ($0.priority, $0.createdAt) < ($1.priority, $1.createdAt) }
     }
-    var totalSaved: Double { activeDreams.reduce(0) { $0 + $1.saved } }
+    /// Total certo: soma dos movimentos dos sonhos ativos, nunca um cache.
+    var totalSaved: Double {
+        let ids = Set(activeDreams.map { $0.id })
+        return state.txs.filter { $0.kind == .save && $0.dreamID.map(ids.contains) == true }
+            .reduce(0) { $0 + $1.amount }
+    }
+    func savedFromMovements(_ dreamID: UUID) -> Double {
+        state.txs.filter { $0.kind == .save && $0.dreamID == dreamID }
+            .reduce(0) { $0 + $1.amount }
+    }
+    var movements: [Tx] { state.txs.filter { $0.kind == .save }
+        .sorted { $0.date > $1.date } }
+    func movements(for dreamID: UUID) -> [Tx] {
+        movements.filter { $0.dreamID == dreamID }
+    }
+
+    /// Migração 4.x -> 5.0, idempotente. Para cada sonho: se o `saved`
+    /// antigo é maior que a soma dos movimentos, nasce um movimento de
+    /// abertura com a diferença (datado da criação); se os movimentos
+    /// somam mais, eles ganham. Depois, `saved` = projeção exata.
+    /// Títulos PT conhecidos viram sentinelas (sem vazamento de idioma).
+    func migrateToMovements() {
+        var next = state
+        let known: [String: String] = [
+            "Contribuição": "__save", "Contribuição recorrente": "__recurring",
+            "Valor inicial": "__opening", "Correção": "__correction"]
+        for i in next.txs.indices {
+            if let mapped = known[next.txs[i].title] { next.txs[i].title = mapped }
+            if next.txs[i].title.hasPrefix("Troco de ") {
+                next.txs[i].title = "__save"; next.txs[i].origin = "roundup"
+            }
+        }
+        for i in next.dreams.indices {
+            let d = next.dreams[i]
+            let sum = next.txs.filter { $0.kind == .save && $0.dreamID == d.id }
+                .reduce(0) { $0 + $1.amount }
+            let diff = (d.saved - sum)
+            if diff > 0.004 {
+                next.txs.append(Tx(date: d.createdAt, title: "__opening",
+                                   amount: diff, kind: .save, dreamID: d.id,
+                                   origin: "opening"))
+                next.dreams[i].saved = sum + diff
+            } else {
+                next.dreams[i].saved = max(0, sum)
+            }
+        }
+        next.txs.sort { $0.date > $1.date }
+        next.schemaVersion = 5
+        if next.dreams.map({ $0.saved }) != state.dreams.map({ $0.saved })
+            || next.txs.count != state.txs.count || state.schemaVersion != 5 {
+            state = next
+        }
+    }
+
+    /// Recalcula a projeção de um sonho a partir dos movimentos.
+    private func reproject(_ dreamID: UUID?) {
+        guard let dreamID, let i = state.dreams.firstIndex(where: { $0.id == dreamID })
+        else { return }
+        state.dreams[i].saved = max(0, savedFromMovements(dreamID))
+    }
     var totalTarget: Double { activeDreams.reduce(0) { $0 + $1.target } }
 
     func dream(_ id: UUID?) -> Dream? { state.dreams.first { $0.id == id } }
@@ -246,15 +398,46 @@ final class Store: ObservableObject {
         if d.priceHistory.isEmpty, d.price > 0 {
             d.priceHistory = [PricePoint(date: Date(), price: d.price)]
         }
+        let opening = d.saved
+        d.saved = 0
         state.dreams.append(d)
-        show("Sonho guardado — \(d.name)")
+        if opening > 0.004 {
+            state.txs.insert(Tx(title: "__opening", amount: opening, kind: .save,
+                                dreamID: d.id, origin: "opening"), at: 0)
+            reproject(d.id)
+        }
+        show(Lf("Sonho guardado — %@", d.name))
     }
+    /// Editar um sonho: se o valor guardado mudou à mão, a diferença vira
+    /// um movimento de correção — os movimentos continuam a verdade.
     func updateDream(_ d: Dream) {
-        if let i = state.dreams.firstIndex(where: { $0.id == d.id }) { state.dreams[i] = d }
+        guard let i = state.dreams.firstIndex(where: { $0.id == d.id }) else { return }
+        var d = d
+        let current = savedFromMovements(d.id)
+        let diff = d.saved - current
+        d.saved = current
+        state.dreams[i] = d
+        if abs(diff) > 0.004 {
+            state.txs.insert(Tx(title: "__correction", amount: diff, kind: .save,
+                                dreamID: d.id, origin: "correction"), at: 0)
+            reproject(d.id)
+        }
     }
     func deleteDream(_ id: UUID) {
+        guard let dream = dream(id) else { return }
+        let removedMovements = state.txs.filter { $0.dreamID == id }
+        let removedRecurring = state.recurring.filter { $0.dreamID == id }
         state.dreams.removeAll { $0.id == id }
+        state.txs.removeAll { $0.dreamID == id }
         state.recurring.removeAll { $0.dreamID == id }
+        show(Lf("Apagado — %@", dream.name), undo: { [weak self] in
+            guard let self else { return }
+            self.state.dreams.append(dream)
+            self.state.txs.append(contentsOf: removedMovements)
+            self.state.recurring.append(contentsOf: removedRecurring)
+            self.state.txs.sort { $0.date > $1.date }
+            self.reproject(id)
+        })
     }
     func movePriority(_ id: UUID, up: Bool) {
         var list = activeDreams
@@ -269,38 +452,86 @@ final class Store: ObservableObject {
         }
     }
 
-    func contribute(_ amount: Double, to dreamID: UUID, title: String = "Contribuição") {
-        guard amount > 0, let i = state.dreams.firstIndex(where: { $0.id == dreamID }) else { return }
-        state.dreams[i].saved += amount
-        state.txs.insert(Tx(title: title, amount: amount, kind: .save,
-                            category: "Poupança", dreamID: dreamID), at: 0)
-        if state.dreams[i].done { show("Conquistado — \(state.dreams[i].name) 🎉") }
-        else { show("+\(Fmt.eur(amount)) para \(state.dreams[i].name)") }
-        notifyProgress(state.dreams[i])
+    @discardableResult
+    func contribute(_ amount: Double, to dreamID: UUID,
+                    title: String = "__save", origin: String = "manual") -> Tx? {
+        guard amount != 0, dream(dreamID) != nil else { return nil }
+        let before = dream(dreamID)
+        let tx = Tx(title: title, amount: amount, kind: .save,
+                    dreamID: dreamID, origin: origin)
+        state.txs.insert(tx, at: 0)
+        reproject(dreamID)
+        guard let now = dream(dreamID) else { return tx }
+        let crossed = [25, 50, 75, 100].first {
+            (before?.progress ?? 0) * 100 < Double($0) && now.progress * 100 >= Double($0)
+        }
+        if now.done {
+            show(Lf("Conquistado — %@", now.name), undo: { [weak self] in
+                self?.deleteMovement(tx.id, announce: false)
+            })
+        } else if let crossed {
+            show(Lf("%@ chegou a %d%%", now.name, crossed), undo: { [weak self] in
+                self?.deleteMovement(tx.id, announce: false)
+            })
+        } else {
+            show(Lf("%@ para %@", Fmt.signed(amount), now.name), undo: { [weak self] in
+                self?.deleteMovement(tx.id, announce: false)
+            })
+        }
+        notifyProgress(now)
+        return tx
     }
 
     func record(_ tx: Tx) {
         state.txs.insert(tx, at: 0)
-        if tx.kind == .save, let id = tx.dreamID,
-           let i = state.dreams.firstIndex(where: { $0.id == id }) {
-            state.dreams[i].saved += tx.amount
-            notifyProgress(state.dreams[i])
-        }
-        // Round-up: troco da despesa vai para o sonho prioritário
-        if tx.kind == .expense, state.roundUpEnabled, let top = activeDreams.first(where: { !$0.done }) {
+        if tx.kind == .save { reproject(tx.dreamID) }
+        if tx.kind == .expense, state.roundUpEnabled,
+           let top = activeDreams.first(where: { !$0.done }) {
             let troco = ceil(tx.amount) - tx.amount
-            if troco > 0.001 { contribute(troco, to: top.id, title: "Troco de \(tx.title)") }
+            if troco > 0.001 {
+                contribute(troco, to: top.id, title: "__save", origin: "roundup")
+                return
+            }
         }
-        show("Registado — \(tx.title) \(Fmt.eur(tx.amount))")
+        show(Lf("Registado — %@", Fmt.eur(tx.amount)), undo: { [weak self] in
+            self?.deleteMovement(tx.id, announce: false)
+        })
     }
 
-    func deleteTx(_ id: UUID) {
-        if let tx = state.txs.first(where: { $0.id == id }), tx.kind == .save,
-           let did = tx.dreamID, let i = state.dreams.firstIndex(where: { $0.id == did }) {
-            state.dreams[i].saved = max(0, state.dreams[i].saved - tx.amount)
-        }
-        state.txs.removeAll { $0.id == id }
+    /// Editar um movimento corrige o total na hora (projeção recalculada).
+    func editMovement(_ id: UUID, amount: Double, date: Date, title: String) {
+        guard let i = state.txs.firstIndex(where: { $0.id == id }) else { return }
+        let old = state.txs[i]
+        state.txs[i].amount = amount
+        state.txs[i].date = date
+        state.txs[i].title = title
+        state.txs[i].editedAt = Date()
+        state.txs.sort { $0.date > $1.date }
+        reproject(old.dreamID)
+        show(L("Movimento corrigido"), undo: { [weak self] in
+            guard let self, let j = self.state.txs.firstIndex(where: { $0.id == id })
+            else { return }
+            self.state.txs[j] = old
+            self.state.txs.sort { $0.date > $1.date }
+            self.reproject(old.dreamID)
+        })
     }
+
+    func deleteMovement(_ id: UUID, announce: Bool = true) {
+        guard let tx = state.txs.first(where: { $0.id == id }) else { return }
+        state.txs.removeAll { $0.id == id }
+        reproject(tx.dreamID)
+        if announce {
+            show(Lf("Movimento apagado — %@", Fmt.signed(tx.amount)),
+                 undo: { [weak self] in
+                    guard let self else { return }
+                    self.state.txs.append(tx)
+                    self.state.txs.sort { $0.date > $1.date }
+                    self.reproject(tx.dreamID)
+                 })
+        }
+    }
+    func deleteTx(_ id: UUID) { deleteMovement(id) }
 
     /// Ritmo real de poupança (últimos 28 dias) → previsão honesta.
     func weeklyRate(for dreamID: UUID? = nil) -> Double {
@@ -320,7 +551,7 @@ final class Store: ObservableObject {
 
     private func applyDueRecurring() {
         for r in state.recurring where r.active && r.next <= Date() {
-            contribute(r.amount, to: r.dreamID, title: "Contribuição recorrente")
+            contribute(r.amount, to: r.dreamID, title: "__recurring", origin: "recurring")
             if let i = state.recurring.firstIndex(where: { $0.id == r.id }) {
                 var next = r.next
                 while next <= Date() { next = next.addingTimeInterval(Double(r.everyDays) * 86400) }
@@ -329,9 +560,25 @@ final class Store: ObservableObject {
         }
     }
 
-    func show(_ msg: String) {
+    func show(_ msg: String, undo: (() -> Void)? = nil) {
+        toastToken += 1
+        let token = toastToken
         toast = msg
-        Task { try? await Task.sleep(nanoseconds: 2_600_000_000); if toast == msg { toast = nil } }
+        toastUndo = undo
+        Task {
+            try? await Task.sleep(nanoseconds: undo == nil ? 2_600_000_000 : 5_000_000_000)
+            if toastToken == token { toast = nil; toastUndo = nil }
+        }
+    }
+    func performUndo() {
+        let action = toastUndo
+        toastToken += 1
+        toast = nil; toastUndo = nil
+        action?()
+    }
+    func dismissToast() {
+        toastToken += 1
+        toast = nil; toastUndo = nil
     }
 
     // Notificações de progresso / queda de preço
@@ -350,13 +597,13 @@ final class Store: ObservableObject {
     private func notifyProgress(_ d: Dream) {
         let pct = Int(d.progress * 100)
         if [25, 50, 75, 100].contains(pct) {
-            notify(title: "\(d.name): \(pct)%", body: "Faltam \(Fmt.eur(d.remaining)).")
+            notify(title: "\(d.name): \(pct)%", body: Lf("Faltam %@.", Fmt.eur(d.remaining)))
         }
     }
     func priceDropped(_ d: Dream, from old: Double, to new: Double) {
         guard state.priceAlertsEnabled else { return }
-        notify(title: "O preço desceu — \(d.name)",
-               body: "De \(Fmt.eur(old)) para \(Fmt.eur(new)).")
+        notify(title: Lf("O preço desceu — %@", d.name),
+               body: Lf("De %@ para %@.", Fmt.eur(old), Fmt.eur(new)))
     }
 
     // Backup / restauro
@@ -366,12 +613,13 @@ final class Store: ObservableObject {
     func importJSON(_ text: String) -> Bool {
         guard let data = text.data(using: .utf8),
               let s = try? JSONDecoder().decode(AppState.self, from: data) else { return false }
-        state = s; show("Backup restaurado"); return true
+        state = s; migrateToMovements(); show(L("Os teus sonhos voltaram")); return true
     }
     func exportCSV() -> String {
-        var rows = ["data,titulo,valor,tipo,categoria"]
+        var rows = ["date,title,amount,dream"]
         for t in state.txs {
-            rows.append("\(ISO8601DateFormatter().string(from: t.date)),\"\(t.title)\",\(t.amount),\(t.kind.rawValue),\(t.category)")
+            let dreamName = dream(t.dreamID)?.name ?? ""
+            rows.append("\(ISO8601DateFormatter().string(from: t.date)),\"\(t.displayTitle)\",\(t.amount),\"\(dreamName)\"")
         }
         return rows.joined(separator: "\n")
     }
@@ -407,14 +655,13 @@ struct FetchedProduct {
 func priceSourceLabel(_ source: String?) -> String {
     let raw = (source ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     let s = raw.lowercased()
-    if s.contains("json") { return "JSON-LD" }
+    if s.contains("json") { return L("loja") }
     if s.contains("xkiro") || s.contains(":free") || s.contains("llm")
         || s == "ai" || s == "ia" || s.hasPrefix("ai-") || s.hasPrefix("ai_")
-        || s.hasPrefix("ia-") || s.hasPrefix("ia_") { return "IA :free" }
-    if s.contains("microdata") { return "microdata" }
-    if s.contains("meta") || s.contains("opengraph") || s.contains("og:") { return "meta da loja" }
-    if s.isEmpty { return "loja" }
-    return String(raw.prefix(24))
+        || s.hasPrefix("ia-") || s.hasPrefix("ia_") { return L("loja") }
+    if s.contains("microdata") { return L("loja") }
+    if s.contains("meta") || s.contains("opengraph") || s.contains("og:") { return L("loja") }
+    return L("loja")
 }
 
 enum PriceService {
@@ -644,5 +891,151 @@ enum SyncService {
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(AppState.self, from: data)
+    }
+}
+
+// MARK: - Revisão do ritmo (agregados, cache, alternativa local)
+//
+// Contrato com o backend (parent integra): POST /ai/review
+//   body: { "locale": "pt-PT", "aggregates": { ... só números ... } }
+//   header opcional: X-Xkiro-Key (Keychain, como /price/ai)
+//   200: { "text": "..." }  (também aceita review/summary/message)
+// Nunca vão nomes de sonhos, títulos de movimentos nem links — só
+// agregados. Sem rede/sem resposta: texto local determinístico dos
+// mesmos agregados. Cache por hash dos agregados+locale+dia.
+
+struct RhythmAggregates: Codable, Equatable {
+    var activeDreams: Int
+    var achievedDreams: Int
+    var totalSaved: Double
+    var totalTarget: Double
+    var overallPercent: Int
+    var savedLast7Days: Double
+    var savedLast28Days: Double
+    var weeklyRate: Double
+    var movementsLast28Days: Int
+    var bestWeekSaved: Double
+    var weeksWithSaving: Int          // nas últimas 8 semanas
+    var nearestRemaining: Double?     // sonho ativo mais perto (só valor)
+    var nearestWeeksAtRate: Double?
+}
+
+extension Store {
+    func rhythmAggregates() -> RhythmAggregates {
+        let now = Date()
+        let saves = state.txs.filter { $0.kind == .save }
+        func sum(days: Double) -> Double {
+            saves.filter { $0.date >= now.addingTimeInterval(-days * 86400) }
+                .reduce(0) { $0 + $1.amount }
+        }
+        let cal = Calendar.current
+        var weekSums: [Double] = []
+        for back in 0..<8 {
+            let start = cal.date(byAdding: .day, value: -7 * (back + 1), to: now)!
+            let end = cal.date(byAdding: .day, value: -7 * back, to: now)!
+            weekSums.append(saves.filter { $0.date >= start && $0.date < end }
+                .reduce(0) { $0 + $1.amount })
+        }
+        let rate = weeklyRate()
+        let nearest = activeDreams.filter { !$0.done }.map { $0.remaining }.min()
+        return RhythmAggregates(
+            activeDreams: activeDreams.count,
+            achievedDreams: activeDreams.filter { $0.done }.count,
+            totalSaved: totalSaved, totalTarget: totalTarget,
+            overallPercent: totalTarget > 0 ? Int(totalSaved / totalTarget * 100) : 0,
+            savedLast7Days: sum(days: 7), savedLast28Days: sum(days: 28),
+            weeklyRate: rate,
+            movementsLast28Days: saves.filter {
+                $0.date >= now.addingTimeInterval(-28 * 86400) }.count,
+            bestWeekSaved: weekSums.max() ?? 0,
+            weeksWithSaving: weekSums.filter { $0 > 0 }.count,
+            nearestRemaining: nearest,
+            nearestWeeksAtRate: (nearest != nil && rate > 0) ? nearest! / rate : nil)
+    }
+
+    /// Texto local honesto a partir dos agregados (sem rede).
+    func localRhythmReview(_ a: RhythmAggregates) -> String {
+        if a.activeDreams == 0 { return L("Ainda não há sonhos para rever. Cria o primeiro no + e guarda o primeiro euro.") }
+        var lines: [String] = []
+        lines.append(Lf("Tens %@ de %@ guardados (%d%%) em %d sonho(s).",
+                        Fmt.eur(a.totalSaved), Fmt.eur(a.totalTarget),
+                        a.overallPercent, a.activeDreams))
+        if a.weeklyRate > 0 {
+            lines.append(Lf("O teu ritmo é %@ por semana, com %d movimento(s) nos últimos 28 dias.",
+                            Fmt.eur(a.weeklyRate), a.movementsLast28Days))
+        } else {
+            lines.append(L("Ainda não há ritmo nas últimas 4 semanas. Um valor pequeno hoje já cria a primeira barra."))
+        }
+        if a.weeksWithSaving > 0 {
+            lines.append(Lf("Guardaste em %d das últimas 8 semanas; a melhor semana foi %@.",
+                            a.weeksWithSaving, Fmt.eur(a.bestWeekSaved)))
+        }
+        if let weeks = a.nearestWeeksAtRate, let left = a.nearestRemaining {
+            lines.append(Lf("O sonho mais perto está a %@ — cerca de %d semana(s) a este ritmo.",
+                            Fmt.eur(left), max(1, Int(weeks.rounded()))))
+        }
+        if a.achievedDreams > 0 {
+            lines.append(Lf("Já conquistaste %d sonho(s).", a.achievedDreams))
+        }
+        return lines.joined(separator: "\n\n")
+    }
+
+    /// Revisão: cache -> backend (só agregados) -> local.
+    func rhythmReview() async -> (text: String, fromCache: Bool) {
+        let aggregates = rhythmAggregates()
+        let day = ISO8601DateFormatter().string(from: Calendar.current.startOfDay(for: Date()))
+        let seed = "\(aggregates)|\(Locale.current.identifier)|\(day)"
+        var hash: UInt64 = 5381
+        for byte in seed.utf8 { hash = hash &* 33 &+ UInt64(byte) }
+        let cacheKey = "sonha-review-\(hash)"
+        if let cached = UserDefaults.standard.string(forKey: cacheKey), !cached.isEmpty {
+            return (cached, true)
+        }
+        if let remote = await ReviewService.fetch(aggregates: aggregates),
+           !remote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            UserDefaults.standard.set(remote, forKey: cacheKey)
+            return (remote, false)
+        }
+        return (localRhythmReview(aggregates), false)
+    }
+}
+
+enum ReviewService {
+    static func fetch(aggregates: RhythmAggregates) async -> String? {
+        guard let url = URL(string: PriceService.apiBase + "/ai/review") else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"; req.timeoutInterval = 30
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let key = XkiroKeychain.load(), !key.isEmpty {
+            req.setValue(key, forHTTPHeaderField: "X-Xkiro-Key")
+        }
+        let payload: [String: Any] = [
+            "locale": Locale.current.identifier,
+            "tone": "gentle",
+            "aggregates": [
+                "totalDreams": aggregates.activeDreams,
+                "activeDreams": aggregates.activeDreams,
+                "completedDreams": aggregates.achievedDreams,
+                "totalSaved": aggregates.totalSaved,
+                "totalGoal": aggregates.totalTarget,
+                "monthlySaving": aggregates.weeklyRate * 52 / 12,
+                "savedThisMonth": aggregates.savedLast28Days,
+                "currency": "EUR",
+            ] as [String: Any],
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        var parts: [String] = []
+        for key in ["headline", "summary", "text", "review", "message"] {
+            if let v = obj[key] as? String, !v.isEmpty, !parts.contains(v) { parts.append(v) }
+        }
+        for key in ["strengths", "watchOuts"] {
+            if let vs = obj[key] as? [String] { parts.append(contentsOf: vs.filter { !$0.isEmpty }) }
+        }
+        if let v = obj["nextStep"] as? String, !v.isEmpty { parts.append(v) }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
     }
 }

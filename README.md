@@ -1,17 +1,35 @@
-# [Dream] 4.2
+# [Dream] 5.0 (build 12)
 
-UI destruída e refeita simples e séria: listas e formulários nativos do
-iOS, preto/branco/azul, só sonhos. Sem cartões de vidro, sem gradientes,
-sem decoração — a única Liquid Glass é a tab bar nativa da Apple
-(iOS 26, botão + circular separado via papel .search), que ficou aprovada.
+Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
+(iOS 26, botão + circular via papel .search); vidro só em controlos
+(botões, toast, bolha do tutorial), sem blobs, listas nativas.
 
-Interativo e intuitivo: deslizar um sonho guarda 10 €, manter premido
-abre guardar 5/10/20/50, arrastar reordena, procurar filtra, puxar a
-lista atualiza preços, slider no detalhe mostra a % antes de guardar,
-números contam e o progresso anima ao guardar, haptics nas ações.
+5.0 — cofre moeda a moeda:
+- Movimentos são a fonte de verdade (event-sourcing-lite): `saved` é
+  projeção recalculada; migração 4.x idempotente cria movimento de
+  abertura com a diferença e títulos PT viram sentinelas localizadas.
+  Editar/apagar movimento (detalhe e Histórico) corrige o total na
+  hora; total guardado soma movimentos, nunca um cache.
+- Toast com Desfazer (guardar, apagar/editar movimento, apagar/
+  arquivar sonho).
+- Histórico global (Ritmo → Histórico): extrato por mês, filtro
+  Tudo/Marcos/sonho, total do extrato, marcos 25/50/75/100 derivados
+  dos movimentos.
+- Partilhar sonho/progresso: folha nativa com texto ou cartão imagem
+  (preto/branco/azul, marcas do cofre).
+- Linguagem simples: sem termos técnicos à vista; chave/cópia/dados
+  escondidos em Ajustes → Avançado.
+- Localização PT/EN/DE/IT/ES/FR pelo sistema, moeda e datas pelo
+  locale; auditoria de strings sem vazamento PT (chave usada ⇒
+  tradução nas 5 línguas; categorias/arredondamentos/tutorial via
+  variável também traduzidos).
+- Precisão: marcas gravadas a cada 10%, marcos com check, dígitos
+  tabulares a contar, slider com detents hápticos e marcas, tutorial
+  em bolha a apontar elementos reais (âncoras + tab bar).
+- Revisão do ritmo (Ritmo → Rever o meu ritmo): só agregados para
+  POST /ai/review {locale, aggregates} (+ X-Xkiro-Key se houver),
+  cache por hash agregados+locale+dia, texto local se não houver
+  resposta. Contrato para o backend integrar.
 
-Preço só com evidência verificada (/price estrito → /price/ai xkiro :free
-com key no Keychain; refresh /price/watch com regra guardada), nunca
-inventado. OTA /config Cloudflare para coisas simples sem IPA novo.
-
-Build 4.2 (10): blobs removidos, linguas PT/EN/DE/IT/ES/FR pelo sistema, icones alternativos, intro primeira vez, nome [Dream] em todas linguas.
+Preço só com evidência verificada no backend, nunca inventado — mas
+isso já não se diz ao utilizador: "Preço da página da loja".

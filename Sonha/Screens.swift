@@ -3,6 +3,15 @@ import Charts
 
 enum AppTab: CaseIterable { case dreams, rhythm, settings, add }
 
+/// Âncoras dos elementos reais que o tutorial aponta.
+struct CoachAnchorKey: PreferenceKey {
+    static var defaultValue: [String: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [String: Anchor<CGRect>],
+                       nextValue: () -> [String: Anchor<CGRect>]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 /// Navegação 100% nativa da Apple: TabView do sistema.
 /// No iOS 26 a tab bar é Liquid Glass flutuante de verdade (a da Apple)
 /// e o "+" usa o papel .search: botão circular de vidro separado à direita.
@@ -91,7 +100,10 @@ struct RootView: View {
         }
         .tint(Ink.blue)
         .overlay(alignment: .bottom) {
-            if let toast = store.toast { ToastView(text: toast) }
+            if let toast = store.toast {
+                ToastView(text: toast,
+                          undo: store.toastUndo == nil ? nil : { store.performUndo() })
+            }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.9), value: store.toast)
         .preferredColorScheme(ThemeMode(rawValue: themeRaw)?.scheme)
@@ -100,7 +112,14 @@ struct RootView: View {
                 IntroView { withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { introDone = true } }
                     .transition(.opacity)
             } else if !tutorialDone {
-                TutorialView { withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { tutorialDone = true } }
+                Color.clear
+                    .overlayPreferenceValue(CoachAnchorKey.self) { anchors in
+                        TutorialView(anchors: anchors) {
+                            withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+                                tutorialDone = true
+                            }
+                        }
+                    }
                     .transition(.opacity)
             }
         }
@@ -179,28 +198,34 @@ struct DreamsView: View {
                                 Text(L("Objetivo")).font(.system(size: 14)).foregroundStyle(Ink.dim)
                                 Text(Fmt.eur(store.totalTarget))
                                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                                    .monospacedDigit()
                             }
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 14)
-                        .glassSurface(radius: 20)
+                        .padding(.horizontal, 4).padding(.vertical, 10)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                        .anchorPreference(key: CoachAnchorKey.self, value: .bounds) {
+                            ["total": $0]
+                        }
                         .accessibilityElement()
-                        .accessibilityLabel("Total guardado \(Fmt.eur(store.totalSaved)) de \(Fmt.eur(store.totalTarget))")
+                        .accessibilityLabel(Lf("Total guardado %@ de %@", Fmt.eur(store.totalSaved), Fmt.eur(store.totalTarget)))
                     }
                 }
 
                 Section {
-                    ForEach(dreams) { dream in
+                    ForEach(Array(dreams.enumerated()), id: \.element.id) { index, dream in
                         NavigationLink(value: dream.id) {
                             DreamRow(dream: dream)
+                                .anchorPreference(key: CoachAnchorKey.self, value: .bounds) {
+                                    index == 0 ? ["row": $0] : [:]
+                                }
                         }
                         .listRowBackground(Color.clear)
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             Button {
                                 store.contribute(10, to: dream.id)
                                 saveTick += 1
-                            } label: { Label(L("+10 €"), systemImage: "plus.circle.fill") }
+                            } label: { Label("+\(Fmt.eur(10))", systemImage: "plus.circle.fill") }
                             .tint(Ink.blue)
                         }
                         .swipeActions(edge: .trailing) {
@@ -209,13 +234,16 @@ struct DreamsView: View {
                             }
                             Button {
                                 var d = dream; d.archived = true; store.updateDream(d)
-                                store.show("Arquivado — \(dream.name)")
+                                store.show(Lf("Arquivado — %@", dream.name), undo: {
+                                    var x = dream; x.archived = false
+                                    store.updateDream(x)
+                                })
                             } label: { Label(L("Arquivar"), systemImage: "archivebox") }
                             .tint(Color(white: 0.35))
                         }
                         .contextMenu {
                             ForEach([5.0, 10, 20, 50], id: \.self) { v in
-                                Button("Guardar \(Int(v)) €", systemImage: "plus.circle") {
+                                Button(Lf("Guardar %@", Fmt.eur(v)), systemImage: "plus.circle") {
                                     store.contribute(v, to: dream.id); saveTick += 1
                                 }
                             }
@@ -228,6 +256,7 @@ struct DreamsView: View {
                             }
                         }
                     }
+                    .moveDisabled(!query.isEmpty)
                     .onMove { from, to in
                         var list = store.activeDreams
                         list.move(fromOffsets: from, toOffset: to)
@@ -245,7 +274,7 @@ struct DreamsView: View {
             .navigationDestination(for: UUID.self) { id in
                 DreamDetailView(dreamID: id)
             }
-            .searchable(text: $query, prompt: "Procurar sonho")
+            .searchable(text: $query, prompt: L("Procurar sonho"))
             .toolbar {
                 if store.activeDreams.count > 1 { EditButton() }
             }
@@ -288,15 +317,16 @@ struct DreamRow: View {
                                        value: dream.progress)
                     }
                 }
-                Text("\(Fmt.eur(dream.saved)) de \(Fmt.eur(dream.target))")
-                    .font(.system(size: 14)).foregroundStyle(Ink.dim)
+                Text(Lf("%@ de %@", Fmt.eur(dream.saved), Fmt.eur(dream.target)))
+                    .font(.system(size: 14)).foregroundStyle(Ink.dim).monospacedDigit()
                 DreamProgress(progress: dream.progress)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .glassSurface(radius: 18)
+        .padding(.vertical, 10)
         .accessibilityElement()
-        .accessibilityLabel("\(dream.name), \(Int(dream.progress * 100)) por cento, \(Fmt.eur(dream.saved)) de \(Fmt.eur(dream.target))")
+        .accessibilityLabel(Lf("%@, %d por cento, %@ de %@", dream.name,
+                               Int(dream.progress * 100),
+                               Fmt.eur(dream.saved), Fmt.eur(dream.target)))
     }
 }
 
@@ -310,6 +340,8 @@ struct DreamDetailView: View {
     @State private var editing = false
     @State private var saveTick = 0
     @State private var confirmDelete = false
+    @State private var editingMovement: Tx? = nil
+    @State private var shareCard: ShareCardImage? = nil
 
     private var dream: Dream? { store.dream(dreamID) }
 
@@ -337,15 +369,18 @@ struct DreamDetailView: View {
                                     .animation(.spring(response: 0.7, dampingFraction: 0.9),
                                                value: d.progress)
                             }
-                            DreamProgress(progress: d.progress, height: 6)
-                            Text("\(Fmt.eur(d.saved)) guardados de \(Fmt.eur(d.target))")
+                            DreamProgress(progress: d.progress, height: 6,
+                                          showMilestones: true)
+                            Text(Lf("%@ guardados de %@", Fmt.eur(d.saved), Fmt.eur(d.target)))
                                 .font(.system(size: 15)).foregroundStyle(Ink.dim)
+                                .monospacedDigit()
                         }
                         .padding(.vertical, 4)
-                        row("Falta", d.done ? "Nada — conquistado" : Fmt.eur(d.remaining))
-                        row("Previsão", forecastText(d))
-                        row("Ritmo", rhythmText(d))
-                        row(L("Categoria"), L(d.category.rawValue))
+                        InfoRow(label: L("Falta"),
+                                value: d.done ? L("Nada — conquistado") : Fmt.eur(d.remaining))
+                        InfoRow(label: L("Previsão"), value: forecastText(d))
+                        InfoRow(label: L("Ritmo"), value: rhythmText(d))
+                        InfoRow(label: L("Categoria"), value: L(d.category.rawValue))
                     }
 
                     if !d.done {
@@ -353,14 +388,14 @@ struct DreamDetailView: View {
                             HStack(spacing: 10) {
                                 ForEach([5.0, 10, 20, 50], id: \.self) { v in
                                     Button { save(v, d) } label: {
-                                        Text("+\(Int(v)) €")
+                                        Text("+\(Fmt.eur(v))")
                                             .font(.system(size: 16, weight: .semibold))
                                             .foregroundStyle(Ink.text)
                                             .frame(maxWidth: .infinity).padding(.vertical, 11)
                                             .glassSurface(radius: 12)
                                     }
                                     .buttonStyle(PressScaleStyle())
-                                    .accessibilityLabel("Guardar \(Int(v)) euros agora")
+                                    .accessibilityLabel(Lf("Guardar %@ agora", Fmt.eur(v)))
                                 }
                             }
                             .listRowSeparator(.hidden)
@@ -376,36 +411,48 @@ struct DreamDetailView: View {
                                 Slider(value: $amount, in: 1...max(10, ceil(d.remaining)), step: 1)
                                     .tint(Ink.blue)
                                     .accessibilityLabel(L("Valor a guardar"))
+                                // marcas gravadas do cofre sob o slider
+                                HStack(spacing: 0) {
+                                    ForEach(0...20, id: \.self) { i in
+                                        Rectangle()
+                                            .fill(i % 5 == 0 ? Ink.faint : Ink.hair)
+                                            .frame(width: 1, height: i % 5 == 0 ? 9 : 5)
+                                        if i < 20 { Spacer() }
+                                    }
+                                }
+                                .accessibilityHidden(true)
                                 Text(previewText(d))
                                     .font(.system(size: 13)).foregroundStyle(Ink.dim)
                                     .contentTransition(.opacity)
-                                PrimaryButton(title: "Guardar \(Fmt.eur(amount))") { save(amount, d) }
+                                PrimaryButton(title: Lf("Guardar %@", Fmt.eur(amount))) { save(amount, d) }
                             }
                             .padding(.vertical, 4)
                             .listRowSeparator(.hidden)
                         }
                     }
 
-                    Section(L("Contribuições")) {
-                        let items = store.state.txs.filter { $0.dreamID == d.id && $0.kind == .save }
+                    Section(L("Movimentos")) {
+                        let items = store.movements(for: d.id)
                         if items.isEmpty {
                             Text(L("Ainda nada guardado.")).font(.system(size: 15)).foregroundStyle(Ink.dim)
                         } else {
                             ForEach(items.prefix(20)) { tx in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(tx.title).font(.system(size: 15)).foregroundStyle(Ink.text)
-                                        Text(Fmt.date(tx.date)).font(.system(size: 13)).foregroundStyle(Ink.faint)
+                                MovementRow(tx: tx)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { editingMovement = tx }
+                                    .swipeActions(edge: .trailing) {
+                                        Button(role: .destructive) {
+                                            store.deleteMovement(tx.id)
+                                        } label: { Label(L("Apagar"), systemImage: "trash") }
+                                        Button { editingMovement = tx } label: {
+                                            Label(L("Editar"), systemImage: "pencil")
+                                        }.tint(Ink.blue)
                                     }
-                                    Spacer()
-                                    Text("+\(Fmt.eur(tx.amount))")
-                                        .font(.mono(15, .semibold)).foregroundStyle(Ink.blue)
-                                }
-                                .swipeActions(edge: .trailing) {
-                                    Button(role: .destructive) { store.deleteTx(tx.id) } label: {
-                                        Label(L("Apagar"), systemImage: "trash")
-                                    }
-                                }
+                            }
+                            NavigationLink {
+                                HistoryView()
+                            } label: {
+                                Label(L("Histórico completo"), systemImage: "list.bullet.rectangle")
                             }
                         }
                     }
@@ -413,9 +460,9 @@ struct DreamDetailView: View {
                     Section(L("Preço")) {
                         if d.priceHistory.count > 1 {
                             Chart(d.priceHistory) { point in
-                                LineMark(x: .value("Data", point.date), y: .value("Preço", point.price))
+                                LineMark(x: .value(L("Data"), point.date), y: .value(L("Preço"), point.price))
                                     .foregroundStyle(Ink.blue)
-                                PointMark(x: .value("Data", point.date), y: .value("Preço", point.price))
+                                PointMark(x: .value(L("Data"), point.date), y: .value(L("Preço"), point.price))
                                     .foregroundStyle(Ink.text)
                             }
                             .frame(height: 110)
@@ -423,10 +470,7 @@ struct DreamDetailView: View {
                             .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Ink.faint) } }
                         }
                         if d.hasPriceEvidence {
-                            PriceEvidenceChip(source: d.priceSource, hasRule: d.hasPriceRule)
-                            if let evidence = d.priceEvidence {
-                                Text(evidence).font(.mono(11)).foregroundStyle(Ink.faint).lineLimit(2)
-                            }
+                            PriceEvidenceChip()
                         }
                         Text(priceNote(d)).font(.system(size: 14)).foregroundStyle(Ink.dim)
                     }
@@ -434,10 +478,15 @@ struct DreamDetailView: View {
                     Section {
                         Button {
                             var x = d; x.archived.toggle(); store.updateDream(x)
-                            store.show(x.archived ? "Arquivado — \(d.name)" : "Restaurado — \(d.name)")
+                            store.show(x.archived ? Lf("Arquivado — %@", d.name)
+                                                  : Lf("Restaurado — %@", d.name),
+                                       undo: {
+                                           var y = d; y.archived = !x.archived
+                                           store.updateDream(y)
+                                       })
                             if x.archived { dismiss() }
                         } label: {
-                            Label(d.archived ? "Restaurar sonho" : "Arquivar sonho",
+                            Label(d.archived ? L("Restaurar sonho") : L("Arquivar sonho"),
                                   systemImage: d.archived ? "tray.and.arrow.up" : "archivebox")
                         }
                         Button(role: .destructive) { confirmDelete = true } label: {
@@ -450,12 +499,35 @@ struct DreamDetailView: View {
                 .navigationTitle(d.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    Button(L("Editar")) { editing = true }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            ShareLink(item: shareText(for: d)) {
+                                Label(L("Partilhar progresso"), systemImage: "square.and.arrow.up")
+                            }
+                            if let shareCard {
+                                ShareLink(item: shareCard,
+                                          preview: SharePreview("\(d.name)")) {
+                                    Label(L("Partilhar cartão"), systemImage: "photo")
+                                }
+                            }
+                            Divider()
+                            Button(L("Editar")) { editing = true }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .accessibilityLabel(L("Opções"))
+                    }
+                }
+                .task(id: "\(d.saved)-\(d.target)-\(d.name)") {
+                    shareCard = renderShareCard(d)
                 }
                 .sheet(isPresented: $editing) {
                     EditDreamView(dream: d).environmentObject(store)
                 }
-                .confirmationDialog("Apagar \(d.name)?", isPresented: $confirmDelete,
+                .sheet(item: $editingMovement) { tx in
+                    EditMovementView(tx: tx).environmentObject(store)
+                }
+                .confirmationDialog(Lf("Apagar %@?", d.name), isPresented: $confirmDelete,
                                     titleVisibility: .visible) {
                     Button(L("Apagar"), role: .destructive) {
                         store.deleteDream(d.id); dismiss()
@@ -465,11 +537,12 @@ struct DreamDetailView: View {
                     Text(L("O sonho e o seu histórico desaparecem."))
                 }
                 .sensoryFeedback(.success, trigger: saveTick)
+                .sensoryFeedback(.selection, trigger: Int(amount))
                 .onAppear {
                     amount = min(10, max(1, ceil(d.remaining)))
                 }
             } else {
-                ContentUnavailableView("Sonho não encontrado", systemImage: "bookmark.slash")
+                ContentUnavailableView(L("Sonho não encontrado"), systemImage: "bookmark.slash")
             }
         }
     }
@@ -484,38 +557,33 @@ struct DreamDetailView: View {
 
     private func previewText(_ d: Dream) -> String {
         let after = min(1, (d.saved + amount) / max(d.target, 1))
-        if after >= 1 { return "Com isto, o sonho fica conquistado." }
-        return "Fica a \(Int((after * 100).rounded()))% · faltam \(Fmt.eur(max(0, d.remaining - amount)))"
-    }
-
-    private func row(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).font(.system(size: 15)).foregroundStyle(Ink.dim)
-            Spacer()
-            Text(value).font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
-                .multilineTextAlignment(.trailing)
-        }
-        .accessibilityElement()
-        .accessibilityLabel("\(label): \(value)")
+        if after >= 1 { return L("Com isto, o sonho fica conquistado.") }
+        return Lf("Fica a %d%% · faltam %@",
+                  Int((after * 100).rounded()),
+                  Fmt.eur(max(0, d.remaining - amount)))
     }
 
     private func priceNote(_ d: Dream) -> String {
-        if d.link.isEmpty { return "Preço manual: \(Fmt.eur(d.price)). Podes corrigir em Editar." }
-        if d.hasPriceEvidence {
-            return "Preço verificado do link: \(Fmt.eur(d.price)). Só atualiza se voltar a verificar com evidência. Corrigível em Editar."
+        if d.link.isEmpty {
+            return Lf("Preço escrito por ti: %@. Podes corrigir em Editar.", Fmt.eur(d.price))
         }
-        return "Preço manual: \(Fmt.eur(d.price)). O link ainda não mostrou evidência verificada, por isso nada é inventado nem atualizado sozinho."
+        if d.hasPriceEvidence {
+            return Lf("Preço da página da loja: %@. Atualiza quando puxas a lista. Podes corrigir em Editar.",
+                      Fmt.eur(d.price))
+        }
+        return Lf("Preço escrito por ti: %@. A página ainda não mostrou o preço, por isso nada muda sozinho.",
+                  Fmt.eur(d.price))
     }
 
     private func forecastText(_ d: Dream) -> String {
-        if d.done { return "Agora" }
-        guard let date = store.forecast(d) else { return "Sem ritmo ainda" }
+        if d.done { return L("Agora") }
+        guard let date = store.forecast(d) else { return L("Sem ritmo ainda") }
         return Fmt.date(date)
     }
     private func rhythmText(_ d: Dream) -> String {
         let rate = store.weeklyRate(for: d.id)
-        if rate > 0 { return "\(Fmt.eur(rate))/semana" }
-        if d.weeklyGoal > 0 { return "Meta \(Fmt.eur(d.weeklyGoal))/semana" }
+        if rate > 0 { return Lf("%@/semana", Fmt.eur(rate)) }
+        if d.weeklyGoal > 0 { return Lf("Meta %@/semana", Fmt.eur(d.weeklyGoal)) }
         return "—"
     }
 }
@@ -524,6 +592,7 @@ struct DreamDetailView: View {
 
 struct RhythmView: View {
     @EnvironmentObject var store: Store
+    @State private var reviewing = false
 
     private var lastWeeks: [(String, Double)] {
         let cal = Calendar.current
@@ -533,8 +602,7 @@ struct RhythmView: View {
             let sum = store.state.txs
                 .filter { $0.kind == .save && $0.date >= start && $0.date < end }
                 .reduce(0) { $0 + $1.amount }
-            let f = DateFormatter(); f.locale = Locale(identifier: "pt_PT"); f.dateFormat = "d MMM"
-            return (f.string(from: end), sum)
+            return (Fmt.shortDate(end), sum)
         }
         let active = all.filter { $0.1 > 0 }.count
         return active <= 2 ? Array(all.suffix(4)) : all
@@ -544,13 +612,23 @@ struct RhythmView: View {
         NavigationStack {
             List {
                 Section {
-                    row("Guardado", Fmt.eur(store.totalSaved))
-                    row("Objetivo total", Fmt.eur(store.totalTarget))
-                    row("Sonhos ativos", "\(store.activeDreams.count)")
+                    InfoRow(label: L("Guardado"), value: Fmt.eur(store.totalSaved))
+                    InfoRow(label: L("Objetivo total"), value: Fmt.eur(store.totalTarget))
+                    InfoRow(label: L("Sonhos ativos"), value: "\(store.activeDreams.count)")
+                    NavigationLink {
+                        HistoryView()
+                    } label: {
+                        Label(L("Histórico"), systemImage: "list.bullet.rectangle")
+                    }
+                    Button {
+                        reviewing = true
+                    } label: {
+                        Label(L("Rever o meu ritmo"), systemImage: "sparkles")
+                    }
                     if store.totalTarget > 0 {
                         VStack(alignment: .leading, spacing: 6) {
                             DreamProgress(progress: store.totalSaved / store.totalTarget, height: 6)
-                            Text("\(Int(store.totalSaved / store.totalTarget * 100))% do total")
+                            Text(Lf("%d%% do total", Int(store.totalSaved / store.totalTarget * 100)))
                                 .font(.system(size: 13)).foregroundStyle(Ink.dim)
                         }
                         .padding(.vertical, 4)
@@ -562,7 +640,7 @@ struct RhythmView: View {
                             .font(.system(size: 15)).foregroundStyle(Ink.dim)
                     } else {
                         Chart(Array(lastWeeks.enumerated()), id: \.offset) { idx, item in
-                            BarMark(x: .value("Semana", item.0), y: .value("€", item.1),
+                            BarMark(x: .value(L("Semana"), item.0), y: .value("€", item.1),
                                     width: .ratio(0.55))
                                 .foregroundStyle(idx == lastWeeks.count - 1
                                                  ? Ink.blue : Ink.blue.opacity(0.35))
@@ -604,6 +682,7 @@ struct RhythmView: View {
                                     }
                                     DreamProgress(progress: d.progress)
                                     Text(forecastLine(d)).font(.system(size: 13)).foregroundStyle(Ink.dim)
+                                        .monospacedDigit()
                                 }
                                 .padding(.vertical, 3)
                             }
@@ -617,79 +696,74 @@ struct RhythmView: View {
             .navigationDestination(for: UUID.self) { id in
                 DreamDetailView(dreamID: id)
             }
-        }
-    }
-
-    private func row(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).font(.system(size: 15)).foregroundStyle(Ink.dim)
-            Spacer()
-            Text(value).font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
+            .sheet(isPresented: $reviewing) {
+                RhythmReviewView().environmentObject(store)
+            }
         }
     }
 
     private func forecastLine(_ d: Dream) -> String {
-        if d.done { return "Conquistado" }
+        if d.done { return L("Conquistado") }
         if let date = store.forecast(d) {
-            return "Ao teu ritmo: \(Fmt.date(date)) · faltam \(Fmt.eur(d.remaining))"
+            return Lf("Ao teu ritmo: %@ · faltam %@", Fmt.date(date), Fmt.eur(d.remaining))
         }
-        return "Faltam \(Fmt.eur(d.remaining))"
+        return Lf("Faltam %@", Fmt.eur(d.remaining))
     }
 }
 
 // MARK: - Mini tutorial (bolhas de vidro, só na primeira vez)
 
 struct TutorialView: View {
+    var anchors: [String: Anchor<CGRect>] = [:]
     var finish: () -> Void
     @State private var step = 0
-    @State private var swipeDemo = false
-    private struct Bubble { var icon: String; var title: String; var text: String }
+    @State private var pulse = false
+    private struct Bubble { var icon: String; var title: String; var text: String; var target: String }
     private let bubbles = [
         Bubble(icon: "hand.draw", title: "Desliza para guardar",
-               text: "Desliza um sonho para a direita: guardas 10 € na hora. Mantém premido para 5, 10, 20 ou 50 €."),
+               text: "Desliza um sonho para a direita: guardas 10 € na hora. Mantém premido para guardar outro valor.",
+               target: "row"),
         Bubble(icon: "plus.circle", title: "Novo sonho no +",
-               text: "Toca no + e cola o link do produto: nome, foto e preço verificado entram sozinhos. Sem evidência, nada é inventado."),
+               text: "Toca no + e cola o link do produto: nome, foto e preço entram sozinhos. Se a página não mostrar o preço, escreves tu.",
+               target: "add"),
         Bubble(icon: "arrow.down.circle", title: "Puxa para atualizar",
-               text: "Puxa a lista para baixo e os preços dos links atualizam — só se voltarem a verificar."),
+               text: "Puxa a lista para baixo e os preços das páginas atualizam.",
+               target: "total"),
         Bubble(icon: "paintpalette", title: "O estilo é teu",
-               text: "Em Ajustes escolhes Liquid Glass ou Frosty Glass, a cor de destaque e tema claro, escuro ou do sistema."),
+               text: "Em Ajustes escolhes o vidro, a cor de destaque e tema claro, escuro ou do sistema.",
+               target: "settings"),
     ]
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.35).ignoresSafeArea()
-                .onTapGesture { advance() }
-            VStack {
-                Spacer()
-                VStack(alignment: .leading, spacing: 14) {
-                    // mini demo: linha a deslizar sozinha no passo 1
-                    if step == 0 {
-                        HStack(spacing: 10) {
-                            Image(systemName: "bookmark.fill").foregroundStyle(Ink.blue)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(L("O teu sonho")).font(.system(size: 15, weight: .semibold))
-                                DreamProgress(progress: 0.37)
-                            }
-                            Text(L("+10 €")).font(.mono(14, .bold)).foregroundStyle(Ink.blue)
-                                .opacity(swipeDemo ? 1 : 0.25)
-                        }
-                        .padding(12)
-                        .glassSurface(radius: 16)
-                        .offset(x: swipeDemo ? 26 : 0)
-                        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true),
-                                   value: swipeDemo)
-                        .onAppear { swipeDemo = true }
-                    }
+        GeometryReader { geo in
+            let target = targetRect(in: geo)
+            let bubbleWidth = min(348, geo.size.width - 36)
+            let below = target.midY < geo.size.height * 0.45
+            let bubbleY = below ? target.maxY + 18
+                                : max(70, target.minY - 238)
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(0.35).ignoresSafeArea()
+                    .onTapGesture { advance() }
+                // anel sobre o elemento real apontado
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Ink.blue, lineWidth: 2.5)
+                    .frame(width: target.width + 10, height: target.height + 10)
+                    .position(x: target.midX, y: target.midY)
+                    .scaleEffect(pulse ? 1.03 : 1)
+                    .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true),
+                               value: pulse)
+                    .allowsHitTesting(false)
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
                         Image(systemName: bubbles[step].icon)
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(Ink.blue)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 40, height: 40)
                             .glassSurface(radius: 999, tinted: true)
                         Text(L(bubbles[step].title))
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.system(size: 19, weight: .bold))
                     }
                     Text(L(bubbles[step].text))
-                        .font(.system(size: 16)).foregroundStyle(Ink.dim)
+                        .font(.system(size: 15)).foregroundStyle(Ink.dim)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
                         HStack(spacing: 6) {
@@ -707,7 +781,7 @@ struct TutorialView: View {
                                 .foregroundStyle(Ink.dim)
                                 .padding(.trailing, 14)
                         }
-                        Button(step == bubbles.count - 1 ? "Começar" : "Seguinte") { advance() }
+                        Button(step == bubbles.count - 1 ? L("Começar") : L("Seguinte")) { advance() }
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 20).padding(.vertical, 11)
@@ -715,25 +789,67 @@ struct TutorialView: View {
                             .buttonStyle(PressScaleStyle())
                     }
                 }
-                .padding(22)
-                .glassSurface(radius: 28)
-                .padding(.horizontal, 18)
-                .padding(.bottom, 104)
+                .padding(20)
+                .frame(width: bubbleWidth, alignment: .leading)
+                .glassSurface(radius: 26)
+                .overlay(alignment: below ? .top : .bottom) {
+                    // ponta da bolha virada para o elemento
+                    Triangle()
+                        .fill(Ink.surface)
+                        .frame(width: 18, height: 10)
+                        .rotationEffect(.degrees(below ? 0 : 180))
+                        .offset(x: arrowOffset(in: geo, bubbleWidth: bubbleWidth),
+                                y: below ? -9 : 9)
+                }
+                .position(x: geo.size.width / 2, y: bubbleY + 105)
                 .id(step)
-                .transition(.asymmetric(
-                    insertion: .move(edge: .bottom).combined(with: .opacity)
-                        .combined(with: .scale(scale: 0.94, anchor: .bottom)),
-                    removal: .opacity))
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
+            .animation(.spring(response: 0.5, dampingFraction: 0.88), value: step)
         }
+        .onAppear { pulse = true }
         .sensoryFeedback(.selection, trigger: step)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Tutorial, passo \(step + 1) de \(bubbles.count): \(bubbles[step].title)")
+        .accessibilityLabel(Lf("Tutorial, passo %d de %d: %@",
+                               step + 1, bubbles.count, L(bubbles[step].title)))
+    }
+
+    private func targetRect(in geo: GeometryProxy) -> CGRect {
+        let w = geo.size.width, h = geo.size.height
+        switch bubbles[step].target {
+        case "add":      // botão + circular da tab bar nativa
+            return CGRect(x: w - 68, y: h - 86, width: 52, height: 52)
+        case "settings": // separador Ajustes da tab bar nativa
+            return CGRect(x: w * 0.66 - 30, y: h - 86, width: 60, height: 52)
+        default:
+            if let anchor = anchors[bubbles[step].target] {
+                return geo[anchor]
+            }
+            if let anchor = anchors["total"] { return geo[anchor] }
+            return CGRect(x: 24, y: 150, width: w - 48, height: 84)
+        }
+    }
+    private func arrowOffset(in geo: GeometryProxy, bubbleWidth: CGFloat) -> CGFloat {
+        let target = targetRect(in: geo)
+        let bubbleLeft = (geo.size.width - bubbleWidth) / 2
+        return min(max(target.midX - bubbleLeft - bubbleWidth / 2,
+                       -bubbleWidth / 2 + 28), bubbleWidth / 2 - 28)
     }
     private func advance() {
         if step < bubbles.count - 1 {
             withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) { step += 1 }
         } else { finish() }
+    }
+}
+
+struct Triangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 

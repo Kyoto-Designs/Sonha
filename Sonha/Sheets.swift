@@ -31,8 +31,8 @@ struct DreamFormView: View {
     @FocusState private var focus: Field?
     enum Field: Hashable { case link, name, price, saved, weekly }
 
-    private var price: Double { Double(priceText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
-    private var saved: Double { Double(savedText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private var price: Double { Fmt.parseAmount(priceText) }
+    private var saved: Double { Fmt.parseAmount(savedText) }
     private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && price > 0 }
     private var linkTrimmed: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var evidenceApplies: Bool {
@@ -44,7 +44,7 @@ struct DreamFormView: View {
         verifiedLink == linkTrimmed && !(priceRulePattern?.isEmpty ?? true)
     }
     private var draft: Dream {
-        Dream(name: name.isEmpty ? "O teu sonho" : name, price: max(price, 1),
+        Dream(name: name.isEmpty ? L("O teu sonho") : name, price: max(price, 1),
               saved: saved, category: category, imageURL: imageURL,
               imageData: imageData, rounding: rounding)
     }
@@ -60,8 +60,8 @@ struct DreamFormView: View {
                 } header: {
                     Text(L("Pré-visualização"))
                 } footer: {
-                    Text(valid ? "É assim que o sonho aparece na lista."
-                               : "Dá um nome e um preço para guardar.")
+                    Text(valid ? L("É assim que o sonho aparece na lista.")
+                               : L("Dá um nome e um preço para guardar."))
                 }
 
                 Section(L("Link do produto (opcional)")) {
@@ -90,7 +90,7 @@ struct DreamFormView: View {
                             Text(evidence).font(.mono(11)).foregroundStyle(Ink.faint).lineLimit(2)
                         }
                     } else if verifiedPrice != nil, price > 0 {
-                        Text(L("Preço ou link alterado à mão — fica manual, sem evidência."))
+                        Text(L("Preço alterado por ti."))
                             .font(.system(size: 13)).foregroundStyle(Ink.dim)
                     }
                     if let note = fetchNote {
@@ -104,24 +104,24 @@ struct DreamFormView: View {
                     HStack {
                         Text(L("Preço"))
                         Spacer()
-                        TextField(L("0"), text: $priceText)
+                        TextField("0", text: $priceText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
                             .frame(width: 110)
                             .focused($focus, equals: .price)
-                        Text(L("€")).foregroundStyle(Ink.dim)
+                        Text("€").foregroundStyle(Ink.dim)
                     }
                     HStack {
                         Text(L("Já guardado"))
                         Spacer()
-                        TextField(L("0"), text: $savedText)
+                        TextField("0", text: $savedText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
                             .frame(width: 110)
                             .focused($focus, equals: .saved)
-                        Text(L("€")).foregroundStyle(Ink.dim)
+                        Text("€").foregroundStyle(Ink.dim)
                     }
                     Picker(L("Categoria"), selection: $category) {
                         ForEach(DreamCategory.allCases) { c in
@@ -132,7 +132,7 @@ struct DreamFormView: View {
 
                 Section(L("Foto")) {
                     PhotosPicker(selection: $photo, matching: .images) {
-                        Label(imageData == nil && imageURL.isEmpty ? "Escolher foto" : "Trocar foto",
+                        Label(imageData == nil && imageURL.isEmpty ? L("Escolher foto") : L("Trocar foto"),
                               systemImage: "photo")
                     }
                     if imageData != nil || !imageURL.isEmpty {
@@ -158,19 +158,19 @@ struct DreamFormView: View {
                     HStack {
                         Text(L("Meta semanal"))
                         Spacer()
-                        TextField(L("0"), text: $weeklyText)
+                        TextField("0", text: $weeklyText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
                             .frame(width: 80)
                             .focused($focus, equals: .weekly)
-                        Text(L("€")).foregroundStyle(Ink.dim)
+                        Text("€").foregroundStyle(Ink.dim)
                     }
                 }
             }
             .plainList()
             .background(Ink.bg)
-            .navigationTitle(existing == nil ? "Novo sonho" : "Editar sonho")
+            .navigationTitle(existing == nil ? L("Novo sonho") : L("Editar sonho"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -205,8 +205,8 @@ struct DreamFormView: View {
         guard !loaded, let d = existing else { loaded = true; return }
         loaded = true
         name = d.name
-        priceText = String(format: "%.2f", d.price).replacingOccurrences(of: ".", with: ",")
-        savedText = String(format: "%.2f", d.saved).replacingOccurrences(of: ".", with: ",")
+        priceText = Fmt.amountText(d.price)
+        savedText = Fmt.amountText(d.saved)
         link = d.link; imageURL = d.imageURL; imageData = d.imageData
         category = d.category; rounding = d.rounding
         weeklyText = d.weeklyGoal > 0 ? String(format: "%.0f", d.weeklyGoal) : ""
@@ -229,26 +229,20 @@ struct DreamFormView: View {
                 if !p.imageURL.isEmpty { imageURL = p.imageURL; imageData = nil }
             }
             if p.hasVerifiedPrice, let v = p.price {
-                priceText = String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",")
+                priceText = Fmt.amountText(v)
                 priceSource = p.source; priceEvidence = p.evidence
                 priceRulePattern = p.rulePattern; priceRuleFlags = p.ruleFlags
                 verifiedPrice = v; verifiedLink = url
-                fetchNote = "Preço verificado com evidência da página. Confere se é o produto certo — podes corrigir à mão."
+                fetchNote = L("Preço encontrado na página. Confere se é o produto certo — podes corrigir.")
             } else {
                 priceText = ""
                 priceSource = nil; priceEvidence = nil
                 priceRulePattern = nil; priceRuleFlags = nil
                 verifiedPrice = nil; verifiedLink = nil
-                if p.aiAttempted {
-                    fetchNote = "Nem a leitura estrita nem a IA :free encontraram evidência do preço. Escreve-o à mão — nunca invento preços."
-                } else if XkiroKeychain.hasKey {
-                    fetchNote = "A loja não mostrou evidência do preço. Escreve-o à mão — nunca invento preços."
-                } else {
-                    fetchNote = "A loja não mostrou evidência do preço, por isso fica vazio. Escreve-o à mão, ou cola a tua key Xkiro em Ajustes para tentar com IA :free."
-                }
+                fetchNote = L("A página não mostrou o preço, por isso fica vazio. Escreve-o tu — nunca invento preços.")
             }
         } catch {
-            fetchNote = "Não consegui ler essa página agora. Mantive o que estava — podes escrever o preço à mão."
+            fetchNote = L("Não consegui ler essa página agora. Mantive o que estava — podes escrever o preço.")
         }
     }
 
@@ -260,7 +254,7 @@ struct DreamFormView: View {
         d.link = linkTrimmed
         d.imageURL = imageURL; d.imageData = imageData
         d.category = category; d.rounding = rounding
-        d.weeklyGoal = Double(weeklyText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        d.weeklyGoal = Fmt.parseAmount(weeklyText)
         if evidenceApplies {
             d.priceSource = priceSource; d.priceEvidence = priceEvidence
         } else {
@@ -279,7 +273,7 @@ struct DreamFormView: View {
                 d.priceHistory.append(PricePoint(date: Date(), price: d.price))
             }
             store.updateDream(d)
-            store.show("Sonho atualizado — \(d.name)")
+            store.show(Lf("Sonho atualizado — %@", d.name))
         }
         dismiss()
     }
@@ -315,7 +309,7 @@ struct SettingsView: View {
                         ForEach(ThemeMode.allCases) { t in Text(t.label).tag(t.rawValue) }
                     }
                     .pickerStyle(.segmented)
-                    Toggle(L("Liquid Glass"), isOn: Binding(
+                    Toggle("Liquid Glass", isOn: Binding(
                         get: { glassRaw == GlassStyle.liquid.rawValue },
                         set: { glassRaw = $0 ? GlassStyle.liquid.rawValue : GlassStyle.frosty.rawValue }))
                     HStack(spacing: 12) {
@@ -324,12 +318,12 @@ struct SettingsView: View {
                             Text(glassRaw == GlassStyle.liquid.rawValue ? "Liquid Glass" : "Frosty Glass")
                                 .font(.system(size: 15, weight: .semibold))
                             Text(glassRaw == GlassStyle.liquid.rawValue
-                                 ? "Vidro nativo que refrata o fundo e reage ao toque."
-                                 : "Só blur, sem refração. Calmo e bonito também.")
+                                 ? L("Vidro que reage ao toque.")
+                                 : L("Vidro calmo, só desfocado."))
                                 .font(.system(size: 13)).foregroundStyle(Ink.dim)
                         }
                         Spacer()
-                        Text(L("Aa")).font(.system(size: 17, weight: .bold))
+                        Text("Aa").font(.system(size: 17, weight: .bold))
                             .frame(width: 52, height: 52)
                             .glassSurface(radius: 999, tinted: true)
                     }
@@ -356,7 +350,7 @@ struct SettingsView: View {
                                         .scaleEffect(userAccent == hex ? 1.12 : 1)
                                 }
                                 .buttonStyle(PressScaleStyle())
-                                .accessibilityLabel("Destaque \(hex)")
+                                .accessibilityLabel(L("Cor de destaque"))
                             }
                             Spacer()
                             ColorPicker("", selection: $customAccent, supportsOpacity: false)
@@ -373,8 +367,6 @@ struct SettingsView: View {
                     Button(L("Ver tutorial outra vez")) { tutorialDone = false }
                 } header: {
                     Text(L("Estilo"))
-                } footer: {
-                    Text(L("Em iOS anterior ao 26, Liquid Glass cai para blur."))
                 }
 
                 Section(L("Avisos")) {
@@ -387,84 +379,91 @@ struct SettingsView: View {
                     Toggle(L("Alerta de queda de preço"), isOn: $store.state.priceAlertsEnabled)
                 }
 
+                // Avançado escondido: linguagem simples, só quem procura encontra.
                 Section {
-                    HStack(spacing: 8) {
-                        Circle().fill(hasXkiroKey ? Ink.blue : Ink.faint)
-                            .frame(width: 8, height: 8)
-                        Text(hasXkiroKey ? "Ligada" : "Não ligada")
-                            .font(.system(size: 15, weight: .medium))
-                    }
-                    SecureField(L("Cola a key Xkiro…"), text: $xkiroField)
-                        .textContentType(.password)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .font(.mono(14))
-                    Button(hasXkiroKey ? "Substituir key" : "Guardar key") {
-                        if XkiroKeychain.save(xkiroField) {
-                            xkiroField = ""; hasXkiroKey = true
-                            store.show("Key Xkiro guardada ✓")
-                        } else {
-                            store.show("Não consegui guardar a key")
+                    DisclosureGroup(L("Avançado")) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(L("Ajuda extra para preços"))
+                                .font(.system(size: 15, weight: .semibold))
+                            HStack(spacing: 8) {
+                                Circle().fill(hasXkiroKey ? Ink.blue : Ink.faint)
+                                    .frame(width: 8, height: 8)
+                                Text(hasXkiroKey ? L("Ligada") : L("Não ligada"))
+                                    .font(.system(size: 15, weight: .medium))
+                            }
+                            SecureField(L("Cola a tua chave…"), text: $xkiroField)
+                                .textContentType(.password)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .font(.mono(14))
+                            Button(hasXkiroKey ? L("Substituir chave") : L("Guardar chave")) {
+                                if XkiroKeychain.save(xkiroField) {
+                                    xkiroField = ""; hasXkiroKey = true
+                                    store.show(L("Chave guardada ✓"))
+                                } else {
+                                    store.show(L("Não consegui guardar a chave"))
+                                }
+                            }
+                            .disabled(xkiroField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            if hasXkiroKey {
+                                Button(L("Apagar chave"), role: .destructive) {
+                                    XkiroKeychain.delete()
+                                    xkiroField = ""; hasXkiroKey = false
+                                    store.show(L("Chave apagada"))
+                                }
+                            }
+                            Text(L("Ajuda a encontrar o preço quando a página o esconde. A chave fica só neste iPhone."))
+                                .font(.system(size: 13)).foregroundStyle(Ink.dim)
                         }
-                    }
-                    .disabled(xkiroField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    if hasXkiroKey {
-                        Button(L("Apagar key"), role: .destructive) {
-                            XkiroKeychain.delete()
-                            xkiroField = ""; hasXkiroKey = false
-                            store.show("Key Xkiro apagada")
-                        }
-                    }
-                } header: {
-                    Text(L("IA Xkiro · modelos :free"))
-                } footer: {
-                    Text(L("Só entra quando a leitura do link não encontra evidência do preço, e só aceita preço com evidência. A key fica só no Keychain deste iPhone — nunca no IPA, repo, backup ou sync."))
-                }
+                        .padding(.vertical, 4)
 
-                Section {
-                    if store.state.syncID.isEmpty {
-                        Button(L("Criar chave de sincronização")) {
-                            store.state.syncID = "sonha-" + String(UUID().uuidString.prefix(8)).lowercased()
-                            store.state.syncKey = UUID().uuidString + UUID().uuidString
-                            store.show("Chave criada")
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(L("Guardar noutro aparelho"))
+                                .font(.system(size: 15, weight: .semibold))
+                            if store.state.syncID.isEmpty {
+                                Button(L("Criar chave")) {
+                                    store.state.syncID = "sonha-" + String(UUID().uuidString.prefix(8)).lowercased()
+                                    store.state.syncKey = UUID().uuidString + UUID().uuidString
+                                    store.show(L("Chave criada"))
+                                }
+                            } else {
+                                HStack(spacing: 8) {
+                                    Circle().fill(Ink.blue).frame(width: 8, height: 8)
+                                    Text(store.state.lastSync.map {
+                                        Lf("Ligado · %@", Fmt.date($0))
+                                    } ?? L("Ligado"))
+                                        .font(.system(size: 15, weight: .medium))
+                                }
+                                Button(syncing ? L("A guardar…") : L("Enviar cópia")) {
+                                    Task { await push() }
+                                }
+                                .disabled(syncing)
+                                Button(L("Trazer de volta")) {
+                                    Task { await pull() }
+                                }
+                                .disabled(syncing)
+                            }
+                            Text(L("Uma cópia dos teus sonhos, protegida pela tua chave."))
+                                .font(.system(size: 13)).foregroundStyle(Ink.dim)
                         }
-                    } else {
-                        HStack(spacing: 8) {
-                            Circle().fill(Ink.blue).frame(width: 8, height: 8)
-                            Text("Sincronização ativa\(store.state.lastSync.map { " · " + Fmt.date($0) } ?? "")")
-                                .font(.system(size: 15, weight: .medium))
-                        }
-                        DisclosureGroup(L("Detalhes")) {
-                            Text(store.state.syncID)
-                                .font(.mono(11)).foregroundStyle(Ink.faint)
-                                .textSelection(.enabled)
-                        }
-                        Button(syncing ? "A sincronizar…" : "Enviar backup") {
-                            Task { await push() }
-                        }
-                        .disabled(syncing)
-                        Button(L("Restaurar da nuvem")) {
-                            Task { await pull() }
-                        }
-                        .disabled(syncing)
-                    }
-                } header: {
-                    Text(L("Sincronização Cloudflare"))
-                } footer: {
-                    Text(L("Backup dos sonhos na nuvem, protegido pela tua chave. Configurações simples chegam por OTA, sem instalar IPA novo."))
-                }
+                        .padding(.vertical, 4)
 
-                Section(L("Dados")) {
-                    ShareLink(item: store.exportJSON()) {
-                        Label(L("Exportar backup"), systemImage: "square.and.arrow.up")
-                    }
-                    Button {
-                        showImport = true
-                    } label: {
-                        Label(L("Importar backup"), systemImage: "square.and.arrow.down")
-                    }
-                    ShareLink(item: store.exportCSV()) {
-                        Label(L("Exportar contribuições (CSV)"), systemImage: "tablecells")
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(L("Os teus dados"))
+                                .font(.system(size: 15, weight: .semibold))
+                            ShareLink(item: store.exportJSON()) {
+                                Label(L("Exportar cópia"), systemImage: "square.and.arrow.up")
+                            }
+                            Button {
+                                showImport = true
+                            } label: {
+                                Label(L("Trazer cópia"), systemImage: "square.and.arrow.down")
+                            }
+                            ShareLink(item: store.exportCSV()) {
+                                Label(L("Exportar movimentos"), systemImage: "tablecells")
+                            }
+                        }
+                        .padding(.vertical, 4)
                     }
                 }
 
@@ -479,7 +478,7 @@ struct SettingsView: View {
                                 Spacer()
                                 Button(L("Restaurar")) {
                                     var x = d; x.archived = false; store.updateDream(x)
-                                    store.show("Restaurado — \(d.name)")
+                                    store.show(Lf("Restaurado — %@", d.name))
                                 }
                                 .foregroundStyle(Ink.blue)
                             }
@@ -493,7 +492,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text(L("[ Sonha ] 4.1"))
+                    Text("[Dream] 5.0")
                         .font(.system(size: 14, weight: .semibold))
                     Text(L("Só sonhos, no teu estilo."))
                         .font(.system(size: 13)).foregroundStyle(Ink.dim)
@@ -503,11 +502,11 @@ struct SettingsView: View {
             .background(Ink.bg)
             .navigationTitle(L("Ajustes"))
             .onAppear { hasXkiroKey = XkiroKeychain.hasKey }
-            .alert("Importar backup", isPresented: $showImport) {
-                TextField(L("Cola o backup…"), text: $importText)
+            .alert(L("Trazer cópia"), isPresented: $showImport) {
+                TextField(L("Cola a cópia…"), text: $importText)
                 Button(L("Cancelar"), role: .cancel) {}
                 Button(L("Importar")) {
-                    if !store.importJSON(importText) { store.show("Backup inválido") }
+                    if !store.importJSON(importText) { store.show(L("Cópia inválida")) }
                     importText = ""
                 }
             }
@@ -515,21 +514,22 @@ struct SettingsView: View {
     }
 
     private func push() async {
-        guard !store.state.syncID.isEmpty else { store.show("Cria primeiro a chave"); return }
+        guard !store.state.syncID.isEmpty else { store.show(L("Cria primeiro a chave")); return }
         syncing = true; defer { syncing = false }
         do {
             try await SyncService.push(state: store.state)
             store.state.lastSync = Date()
-            store.show("Backup na nuvem ✓")
-        } catch { store.show("Sync falhou — tenta outra vez") }
+            store.show(L("Cópia guardada ✓"))
+        } catch { store.show(L("Não deu — tenta outra vez")) }
     }
     private func pull() async {
-        guard !store.state.syncID.isEmpty else { store.show("Cria primeiro a chave"); return }
+        guard !store.state.syncID.isEmpty else { store.show(L("Cria primeiro a chave")); return }
         syncing = true; defer { syncing = false }
         do {
             let remote = try await SyncService.pull(id: store.state.syncID, key: store.state.syncKey)
             store.state = remote
-            store.show("Sonhos restaurados da nuvem ✓")
-        } catch { store.show("Nada encontrado na nuvem") }
+            store.migrateToMovements()
+            store.show(L("Os teus sonhos voltaram ✓"))
+        } catch { store.show(L("Nada encontrado")) }
     }
 }

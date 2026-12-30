@@ -84,7 +84,8 @@ extension Font {
     }
 }
 
-/// Número que conta até ao valor — feedback quando guardas dinheiro.
+/// Número que conta até ao valor, dígitos tabulares: a largura não
+/// salta enquanto conta — cofre, moeda a moeda.
 struct CountUp: View, Animatable {
     var value: Double
     var format: (Double) -> String
@@ -92,7 +93,23 @@ struct CountUp: View, Animatable {
         get { value }
         set { value = newValue }
     }
-    var body: some View { Text(format(value)) }
+    var body: some View { Text(format(value)).monospacedDigit() }
+}
+
+/// Linha rótulo/valor partilhada (antes duplicada em dois ecrãs).
+struct InfoRow: View {
+    var label: String
+    var value: String
+    var body: some View {
+        HStack {
+            Text(label).font(.system(size: 15)).foregroundStyle(Ink.dim)
+            Spacer()
+            Text(value).font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
+                .monospacedDigit().multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("\(label): \(value)")
+    }
 }
 
 /// Fundo simples: preto/branco puro conforme o tema (blobs removidos na 4.1.1).
@@ -105,22 +122,56 @@ struct SonhaBackground: View {
     }
 }
 
-/// Progresso simples: trilho cinzento, preenchimento azul, anima ao mudar.
+/// Progresso-cofre: trilho fino com marcas gravadas a cada 10% e
+/// marcos mais altos a 25/50/75/100 — lê-se moeda a moeda, sem blobs.
+/// Vidro é só para controlos; isto é metal gravado, sério.
 struct DreamProgress: View {
     var progress: Double
     var height: CGFloat = 4
+    var showMilestones: Bool = false
+    var onDark: Bool = false
+    private var clamped: Double { min(1, max(0, progress)) }
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Ink.hair)
-                Capsule().fill(Ink.blue)
-                    .frame(width: max(0, geo.size.width * CGFloat(min(1, max(0, progress)))))
+        VStack(spacing: 5) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(onDark ? Color.white.opacity(0.18) : Ink.hair)
+                    Capsule().fill(Ink.blue)
+                        .frame(width: max(0, geo.size.width * CGFloat(clamped)))
+                    // marcas a cada 10%
+                    ForEach(1..<10, id: \.self) { i in
+                        Rectangle()
+                            .fill(clamped >= Double(i) / 10
+                                  ? (onDark ? Color.black.opacity(0.55) : Ink.bg.opacity(0.55))
+                                  : (onDark ? Color.white.opacity(0.4) : Ink.faint))
+                            .frame(width: 1, height: [25, 50, 75].contains(i * 10) ? height + 5 : height + 2)
+                            .offset(x: geo.size.width * CGFloat(i) / 10 - 0.5,
+                                    y: [25, 50, 75].contains(i * 10) ? -2.5 : -1)
+                    }
+                }
+            }
+            .frame(height: height)
+            if showMilestones {
+                HStack {
+                    milestone(25); Spacer(); milestone(50); Spacer()
+                    milestone(75); Spacer(); milestone(100)
+                }
             }
         }
-        .frame(height: height)
         .animation(.spring(response: 0.65, dampingFraction: 0.9), value: progress)
         .accessibilityElement()
-        .accessibilityLabel("Progresso \(Int(progress * 100)) por cento")
+        .accessibilityLabel(Lf("Progresso %d por cento", Int(clamped * 100)))
+    }
+    private func milestone(_ pct: Int) -> some View {
+        let reached = clamped * 100 >= Double(pct)
+        return HStack(spacing: 3) {
+            Image(systemName: reached ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 10, weight: .semibold))
+            Text("\(pct)%").font(.mono(11, reached ? .bold : .regular))
+        }
+        .foregroundStyle(reached ? Ink.blue
+                                  : (onDark ? Color.white.opacity(0.45) : Ink.faint))
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: reached)
     }
 }
 
@@ -149,33 +200,41 @@ struct DreamImage: View {
     }
 }
 
-/// Linha de evidência do preço — texto simples, sem chip de vidro.
+/// Preço vindo da página da loja — linguagem simples, sem termos
+/// técnicos (nada de fonte, regra ou confirmação à vista).
 struct PriceEvidenceChip: View {
-    var source: String?
+    var source: String? = nil
     var hasRule: Bool = false
     var body: some View {
-        Label("Preço verificado · \(priceSourceLabel(source))\(hasRule ? " · atualiza sozinho" : "")",
-              systemImage: "checkmark.circle.fill")
+        Label(L("Preço da página da loja"), systemImage: "checkmark.circle.fill")
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(Ink.blue)
-            .accessibilityLabel("Preço verificado, fonte \(priceSourceLabel(source))")
     }
 }
 
-/// Aviso curto depois de uma ação. Sólido, legível, desaparece sozinho.
+/// Aviso curto depois de uma ação, com Desfazer quando há volta atrás.
+/// Vidro aqui é controlo — é onde ele pertence.
 struct ToastView: View {
     var text: String
+    var undo: (() -> Void)? = nil
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
             Circle().fill(Ink.blue).frame(width: 7, height: 7)
             Text(text).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.text)
-                .lineLimit(2)
+                .lineLimit(2).monospacedDigit()
+            if let undo {
+                Button(L("Desfazer")) { undo() }
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Ink.blue)
+                    .buttonStyle(PressScaleStyle())
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
         .glassSurface(radius: 999)
         .padding(.horizontal, 20)
         .padding(.bottom, 92)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
     }
 }
 
