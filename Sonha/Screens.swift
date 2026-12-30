@@ -222,7 +222,7 @@ struct DreamsView: View {
     }
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
-        if store.activeDreams.count > 1 { EditButton() }
+        if store.activeDreams.count > 1 { ToolbarItem(placement: .primaryAction) { EditButton() } }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -295,13 +295,12 @@ struct DreamsListSection: View {
 
     var body: some View {
         Section {
-            ForEach(dreams) { dream in
+            let rows = ForEach(dreams) { dream in
                 DreamListRow(dream: dream,
                              isFirst: dream.id == dreams.first?.id,
                              saveTick: $saveTick)
             }
-            .moveDisabled(moveDisabled)
-            .onMove(perform: onMove)
+            rows.moveDisabled(moveDisabled).onMove(perform: onMove)
         }
     }
 }
