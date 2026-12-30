@@ -20,3 +20,5 @@ de evidência em vidro azul. Preto/branco/azul, só sonhos.
 <!-- 3.2 retrigger -->
 
 3.3: navegação 100% nativa Apple (TabView; iOS 26 Liquid Glass flutuante + botão + circular separado via papel .search), barra custom removida, fundo preto mais minimalista.
+
+<!-- 3.3 retrigger -->
