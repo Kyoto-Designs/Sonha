@@ -49,3 +49,8 @@ puro), luz ambiente estática do accent para o Liquid Glass refratar,
 gradiente accent->violeta no progresso/botão principal/gráfico,
 cartões com chip de categoria, total em vidro tingido, e botões de
 guardar em grelha 2x2 (o "+€ 20,00" em 4 colunas quebrava).
+
+Site: https://dream.lembre-pan.workers.dev/
+Rotina diária: +0.1 por atualização (UI/ícones/temas e correções);
+número inteiro novo = função nova. Cada atualização muda este README
+e o site do projeto.
