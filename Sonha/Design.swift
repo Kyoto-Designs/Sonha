@@ -317,9 +317,19 @@ extension View {
     func readableWidth() -> some View {
         frame(maxWidth: 560).frame(maxWidth: .infinity)
     }
-    /// Lista nativa sobre preto, sem fundo cinzento do sistema.
+    /// Fundo + header padrão de TODAS as telas (5.3.1): mesmo fundo,
+    /// barra de navegação sempre da cor do fundo (contraste do título
+    /// e do voltar nunca depende da foto/conteúdo atrás) e um único
+    /// botão voltar — o nativo do sistema, sem voltar customizado.
+    func standardScreen() -> some View {
+        background { SonhaBackground() }
+            .toolbarBackground(Ink.bg, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+    }
+    /// Lista nativa sobre o fundo padrão, sem cinzento do sistema.
     func plainList() -> some View {
         scrollContentBackground(.hidden)
+            .standardScreen()
     }
 }
 

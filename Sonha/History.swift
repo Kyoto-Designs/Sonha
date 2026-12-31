@@ -113,11 +113,11 @@ struct HistoryView: View {
                             chip(dream.name, value: dream.id.uuidString)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 2).padding(.horizontal, 2)
                 }
                 .listRowSeparator(.hidden)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(L("Total neste extrato"))
+                    Text(L("Guardado"))
                         .font(.system(size: 14)).foregroundStyle(Ink.dim)
                         .fitLine(0.75).layoutPriority(1)
                     Spacer(minLength: 12)
@@ -200,8 +200,8 @@ struct HistoryView: View {
             Text(title)
                 .font(.system(size: 14, weight: filter == value ? .bold : .medium))
                 .foregroundStyle(filter == value ? .white : Ink.text)
-                .fitLine(0.8)
-                .frame(maxWidth: 180)
+                .lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: 220)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(filter == value ? Ink.blue : Ink.surface, in: Capsule())
         }
@@ -295,7 +295,6 @@ struct EditMovementView: View {
                 }
             }
             .plainList()
-            .background(Ink.bg)
             .navigationTitle(L("Editar movimento"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -420,7 +419,7 @@ struct RhythmReviewView: View {
                     }
                 }
                 Section(L("Os números")) {
-                    InfoRow(label: L("Total guardado"), value: Fmt.eur(aggregates.totalSaved))
+                    InfoRow(label: L("Guardado"), value: Fmt.eur(aggregates.totalSaved))
                     InfoRow(label: L("Objetivo total"), value: Fmt.eur(aggregates.totalTarget))
                     InfoRow(label: L("Guardado por semana"), value: Fmt.eur(aggregates.weeklyRate))
                     InfoRow(label: L("Movimentos (28 dias)"), value: "\(aggregates.movementsLast28Days)")

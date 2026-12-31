@@ -1,4 +1,4 @@
-# [Dream] 5.3.1 (build 17)
+# [Dream] 5.3.1 (build 18)
 
 Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
 (iOS 26, botão + circular via papel .search); vidro só em controlos
@@ -91,3 +91,10 @@ não é fundo nem fica fixa a seguir o scroll — é só o cabeçalho no
 topo, dentro do scroll, sem blur dela em baixo; e a zona atrás da
 tab bar fica exatamente da cor do fundo (sem faixa branca/clara:
 luz ambiente de baixo removida e fundo até às bordas no detalhe).
+Inconsistências corrigidas na mesma 5.3.1: fundo padronizado em
+todas as telas (Histórico/Revisão/Editar já não têm fundo próprio),
+header sempre da cor do fundo (contraste do título/voltar não
+depende da foto), um único botão voltar (o nativo), clipping do
+badge de categoria e da % na lista, chips do Histórico e grelhas
+do Estilo (cores/ícones) com folga, e termos unificados:
+Guardado (Saved) e Histórico (History) em todo o lado.

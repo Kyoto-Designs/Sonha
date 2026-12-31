@@ -169,7 +169,6 @@ struct DreamFormView: View {
                 }
             }
             .plainList()
-            .background { SonhaBackground() }
             .navigationTitle(existing == nil ? L("Novo sonho") : L("Editar sonho"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -331,7 +330,6 @@ struct SettingsView: View {
             }
             .listStyle(.insetGrouped)
             .plainList()
-            .background { SonhaBackground() }
             .navigationTitle(L("Ajustes"))
         }
     }
@@ -397,7 +395,7 @@ struct StyleSettingsView: View {
                 .animation(.spring(response: 0.45, dampingFraction: 0.88), value: glassRaw)
             }
             Section(L("Cor de destaque")) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 52),
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44, maximum: 56),
                                              spacing: 12)],
                           alignment: .leading, spacing: 12) {
                     ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4",
@@ -410,6 +408,7 @@ struct StyleSettingsView: View {
                         } label: {
                             Circle().fill(Color(hex: hex) ?? .blue)
                                 .frame(width: 34, height: 34)
+                                .frame(width: 44, height: 44)
                                 .overlay {
                                     if userAccent == hex {
                                         Image(systemName: "checkmark")
@@ -439,7 +438,6 @@ struct StyleSettingsView: View {
             }
         }
         .plainList()
-        .background { SonhaBackground() }
         .navigationTitle(L("Estilo"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -461,7 +459,6 @@ struct AlertsSettingsView: View {
             }
         }
         .plainList()
-        .background { SonhaBackground() }
         .navigationTitle(L("Avisos"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -497,7 +494,6 @@ struct ArchivedSettingsView: View {
         }
         .listStyle(.insetGrouped)
         .plainList()
-        .background { SonhaBackground() }
         .navigationTitle(L("Arquivados"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -602,7 +598,6 @@ struct AdvancedSettingsView: View {
             }
         }
         .plainList()
-        .background { SonhaBackground() }
         .navigationTitle(L("Avançado"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { hasXkiroKey = XkiroKeychain.hasKey }
@@ -649,7 +644,6 @@ struct AboutSettingsView: View {
         }
         .listStyle(.insetGrouped)
         .plainList()
-        .background { SonhaBackground() }
         .navigationTitle(L("Sobre"))
         .navigationBarTitleDisplayMode(.inline)
     }

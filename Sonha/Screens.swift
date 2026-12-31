@@ -260,7 +260,7 @@ struct DreamsTotalHeader: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L("Total guardado")).font(.system(size: 14)).foregroundStyle(Ink.dim)
+                    Text(L("Guardado")).font(.system(size: 14)).foregroundStyle(Ink.dim)
                     CountUp(value: totalSaved) { Fmt.eur($0) }
                         .font(.system(size: 32, weight: .bold)).foregroundStyle(Ink.text)
                         .fitLine(0.55)
@@ -277,6 +277,7 @@ struct DreamsTotalHeader: View {
                     if totalTarget > 0 {
                         Text("\(Int(totalSaved / totalTarget * 100))%")
                             .font(.mono(14, .bold)).foregroundStyle(Ink.blue)
+                            .fitLine(0.8).fixedSize(horizontal: true, vertical: false)
                     }
                 }
             }
@@ -410,7 +411,7 @@ struct DreamRow: View {
                     } else {
                         CountUp(value: dream.progress * 100) { "\(Int($0.rounded()))%" }
                             .font(.mono(16, .bold)).foregroundStyle(Ink.blue)
-                            .fitLine(0.8)
+                            .fitLine(0.8).fixedSize(horizontal: true, vertical: false)
                             .animation(.spring(response: 0.7, dampingFraction: 0.9),
                                        value: dream.progress)
                     }
@@ -419,12 +420,13 @@ struct DreamRow: View {
                     Label(L(dream.category.rawValue), systemImage: dream.category.symbol)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(dream.category.tint)
-                        .fitLine(0.7)
+                        .fitLine(0.7).fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(2)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(dream.category.tint.opacity(0.14), in: Capsule())
                     Text(Lf("%@ de %@", Fmt.eur(dream.saved), Fmt.eur(dream.target)))
                         .font(.system(size: 14)).foregroundStyle(Ink.dim).monospacedDigit()
-                        .fitLine(0.65).layoutPriority(1)
+                        .fitLine(0.5).layoutPriority(1)
                 }
                 DreamProgress(progress: dream.progress, height: 6)
             }
@@ -559,7 +561,7 @@ struct DreamDetailView: View {
                                     DreamMovementsView(dreamID: d.id)
                                 } label: {
                                     categoryRow(icon: "list.bullet.rectangle.fill",
-                                                title: L("Movimentos"))
+                                                title: L("Histórico"))
                                 }
                             }
                             .padding(.horizontal, 16)
@@ -570,12 +572,10 @@ struct DreamDetailView: View {
                     }
                     .scrollIndicators(.hidden)
                 }
-                // Fundo até às bordas, incluindo atrás da tab bar:
-                // sem faixa branca/clara em baixo (5.3.1).
-                .background {
-                    ZStack { Ink.bg; SonhaBackground() }
-                        .ignoresSafeArea()
-                }
+                // Fundo/header padrão até às bordas, incluindo atrás
+                // da tab bar: sem faixa branca/clara (5.3.1).
+                .standardScreen()
+                .navigationBarBackButtonHidden(false)
                 .navigationTitle(d.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -824,8 +824,7 @@ struct DreamInfoView: View {
                 }
                 .listStyle(.insetGrouped)
                 .plainList()
-                .background { SonhaBackground() }
-                .navigationTitle(L("Detalhes"))
+                    .navigationTitle(L("Detalhes"))
                 .navigationBarTitleDisplayMode(.inline)
             } else {
                 ContentUnavailableView(L("Sonho não encontrado"), systemImage: "bookmark.slash")
@@ -886,14 +885,13 @@ struct DreamMovementsView: View {
                 NavigationLink {
                     HistoryView()
                 } label: {
-                    Label(L("Histórico completo"), systemImage: "list.bullet.rectangle")
+                    Label(L("Histórico"), systemImage: "list.bullet.rectangle")
                 }
             }
         }
         .listStyle(.insetGrouped)
         .plainList()
-        .background { SonhaBackground() }
-        .navigationTitle(L("Movimentos"))
+        .navigationTitle(L("Histórico"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingMovement) { tx in
             EditMovementView(tx: tx).environmentObject(store)
@@ -956,7 +954,6 @@ struct RhythmView: View {
             }
             .listStyle(.insetGrouped)
             .plainList()
-            .background { SonhaBackground() }
             .navigationTitle(L("Ritmo"))
             .navigationDestination(for: UUID.self) { id in
                 DreamDetailView(dreamID: id)
@@ -1029,7 +1026,6 @@ struct RhythmWeeklyView: View {
         }
         .listStyle(.insetGrouped)
         .plainList()
-        .background { SonhaBackground() }
         .navigationTitle(L("Guardado por semana"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -1066,7 +1062,6 @@ struct RhythmDreamsView: View {
         }
         .listStyle(.insetGrouped)
         .plainList()
-        .background { SonhaBackground() }
         .navigationTitle(L("Cada sonho"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -1265,6 +1260,7 @@ struct AppIconPicker: View {
                         }
                     }
                     .frame(width: 52, height: 52)
+                    .padding(2)
                     .overlay {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .stroke(selected == (choice.name ?? "") ? Ink.blue : Ink.hair,
