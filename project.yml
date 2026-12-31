@@ -98,7 +98,11 @@ targets:
           variants={"IconBlue":((41,121,255),(255,255,255),(0,0,0)),
                     "IconWhite":((255,255,255),(0,0,0),(41,121,255)),
                     "IconPink":((0,0,0),(255,255,255),(255,64,129)),
-                    "IconGreen":((0,0,0),(255,255,255),(0,200,83))}
+                    "IconGreen":((0,0,0),(255,255,255),(0,200,83)),
+                    "IconViolet":((124,77,255),(255,255,255),(0,0,0)),
+                    "IconSunset":((255,107,53),(255,255,255),(0,0,0)),
+                    "IconMint":((0,0,0),(255,255,255),(0,199,158)),
+                    "IconSky":((100,210,255),(255,255,255),(13,26,89))}
           for vname,(bg,br,dot) in variants.items():
               vd=pathlib.Path(os.environ["SRCROOT"])/"Sonha"/"Assets.xcassets"/(vname+".appiconset")
               vd.mkdir(parents=True,exist_ok=True)
@@ -140,6 +144,10 @@ targets:
             IconWhite: {CFBundleIconFiles: [IconWhite], UIPrerenderedIcon: false}
             IconPink: {CFBundleIconFiles: [IconPink], UIPrerenderedIcon: false}
             IconGreen: {CFBundleIconFiles: [IconGreen], UIPrerenderedIcon: false}
+            IconViolet: {CFBundleIconFiles: [IconViolet], UIPrerenderedIcon: false}
+            IconSunset: {CFBundleIconFiles: [IconSunset], UIPrerenderedIcon: false}
+            IconMint: {CFBundleIconFiles: [IconMint], UIPrerenderedIcon: false}
+            IconSky: {CFBundleIconFiles: [IconSky], UIPrerenderedIcon: false}
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: ""
@@ -153,8 +161,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kyoto.sonha
-        MARKETING_VERSION: "5.2.1"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "5.3"
+        CURRENT_PROJECT_VERSION: "16"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -178,7 +186,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kyoto.sonha.widget
-        MARKETING_VERSION: "5.2.1"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "5.3"
+        CURRENT_PROJECT_VERSION: "16"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"

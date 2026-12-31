@@ -1,4 +1,4 @@
-# [Dream] 5.2.1 (build 15)
+# [Dream] 5.3 (build 16)
 
 Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
 (iOS 26, botão + circular via papel .search); vidro só em controlos
@@ -74,3 +74,12 @@ ratio global a partir da largura real (base 390pt, mínimo 0.82) no
 detalhe, e auditoria em todas as telas: textos/valores com
 fitLine (encolhem em vez de empurrar), grelhas adaptativas para
 ícones/cores, campos flexíveis e teto de Dynamic Type xxLarge.
+
+5.3 — cor com identidade (rotina diária +0.1): cada categoria ganha
+cor própria (chip na lista e foto-placeholder), o gradiente passa a
+acompanhar a cor de destaque escolhida (companheira por rotação de
+matiz, sem violeta fixo), +4 cores de destaque (índigo, rosa forte,
+céu, menta — 10 no total), +4 ícones alternativos do app (Violet,
+Sunset, Mint, Sky) e portas dos Ajustes com ícone branco em quadrado
+colorido, como nos Ajustes do iPhone. Sem função nova, sem textos
+novos: só UI/ícones/temas, declutter da 5.2 intacto.

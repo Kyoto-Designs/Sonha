@@ -418,10 +418,10 @@ struct DreamRow: View {
                 HStack(spacing: 8) {
                     Label(L(dream.category.rawValue), systemImage: dream.category.symbol)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Ink.blue)
+                        .foregroundStyle(dream.category.tint)
                         .fitLine(0.7)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Ink.surfaceTint, in: Capsule())
+                        .background(dream.category.tint.opacity(0.14), in: Capsule())
                     Text(Lf("%@ de %@", Fmt.eur(dream.saved), Fmt.eur(dream.target)))
                         .font(.system(size: 14)).foregroundStyle(Ink.dim).monospacedDigit()
                         .fitLine(0.65).layoutPriority(1)
@@ -1256,6 +1256,10 @@ struct AppIconChoice: Identifiable {
         .init(name: "IconWhite", bg: .white, bracket: .black, dot: Color(red: 0.16, green: 0.47, blue: 1)),
         .init(name: "IconPink", bg: .black, bracket: .white, dot: Color(red: 1, green: 0.25, blue: 0.51)),
         .init(name: "IconGreen", bg: .black, bracket: .white, dot: Color(red: 0, green: 0.78, blue: 0.33)),
+        .init(name: "IconViolet", bg: Color(red: 0.49, green: 0.30, blue: 1), bracket: .white, dot: .black),
+        .init(name: "IconSunset", bg: Color(red: 1, green: 0.42, blue: 0.21), bracket: .white, dot: .black),
+        .init(name: "IconMint", bg: .black, bracket: .white, dot: Color(red: 0, green: 0.78, blue: 0.62)),
+        .init(name: "IconSky", bg: Color(red: 0.39, green: 0.82, blue: 1), bracket: .white, dot: Color(red: 0.05, green: 0.1, blue: 0.35)),
     ]
 }
 

@@ -47,8 +47,17 @@ enum Ink {
            let c = Color(hex: hex) { return c }
         return Color(red: 0.16, green: 0.47, blue: 1.0)
     }
-    /// Companheira do accent para gradientes vivos mas sérios.
-    static var blue2: Color { Color(red: 0.55, green: 0.36, blue: 1.0) }
+    /// Companheira do accent (5.3): roda o matiz do destaque escolhido
+    /// em vez de violeta fixo — verde ganha companheira verde-azulada,
+    /// rosa ganha violeta, etc. Gradiente sempre da mesma família.
+    static var blue2: Color {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor(blue).getHue(&h, saturation: &s, brightness: &b, alpha: &a),
+              s > 0.05 else { return Color(red: 0.55, green: 0.36, blue: 1.0) }
+        return Color(UIColor(hue: (h + 0.07).truncatingRemainder(dividingBy: 1),
+                             saturation: min(1, s * 1.05),
+                             brightness: min(1, b * 1.02), alpha: 1))
+    }
     static var gradient: LinearGradient {
         LinearGradient(colors: [blue, blue2], startPoint: .leading, endPoint: .trailing)
     }
@@ -243,7 +252,8 @@ struct DreamImage: View {
     }
     private var placeholder: some View {
         ZStack {
-            LinearGradient(colors: [Ink.blue.opacity(0.85), Ink.blue2.opacity(0.85)],
+            LinearGradient(colors: [dream.category.tint.opacity(0.9),
+                                    dream.category.tint.opacity(0.55)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             Image(systemName: dream.category.symbol)
                 .font(.system(size: 22, weight: .semibold))
@@ -363,5 +373,21 @@ extension Color {
         ui.getRed(&r, green: &g, blue: &b, alpha: &a)
         return String(format: "#%02X%02X%02X",
                       Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
+    }
+}
+
+/// Cor própria de cada categoria (5.3): chip e foto-placeholder ganham
+/// identidade sem virar arco-íris — tons sérios, um por categoria.
+extension DreamCategory {
+    var tint: Color {
+        switch self {
+        case .tecnologia: return Color(red: 0.16, green: 0.47, blue: 1.0)
+        case .viagem: return Color(red: 0.0, green: 0.72, blue: 0.85)
+        case .casa: return Color(red: 0.95, green: 0.55, blue: 0.1)
+        case .musica: return Color(red: 0.55, green: 0.36, blue: 1.0)
+        case .moda: return Color(red: 1.0, green: 0.25, blue: 0.51)
+        case .experiencia: return Color(red: 0.0, green: 0.72, blue: 0.45)
+        case .outro: return Color(red: 0.45, green: 0.52, blue: 0.68)
+        }
     }
 }

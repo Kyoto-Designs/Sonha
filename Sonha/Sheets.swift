@@ -297,31 +297,35 @@ struct SettingsView: View {
                     NavigationLink {
                         StyleSettingsView()
                     } label: {
-                        Label(L("Estilo"), systemImage: "paintpalette.fill")
+                        SettingsDoor(title: L("Estilo"), symbol: "paintpalette.fill",
+                                     tint: Color(red: 0.55, green: 0.36, blue: 1))
                     }
                     NavigationLink {
                         AlertsSettingsView()
                     } label: {
-                        Label(L("Avisos"), systemImage: "bell.fill")
+                        SettingsDoor(title: L("Avisos"), symbol: "bell.fill",
+                                     tint: Color(red: 1, green: 0.42, blue: 0.21))
                     }
                 }
                 Section {
                     NavigationLink {
                         ArchivedSettingsView()
                     } label: {
-                        Label(L("Arquivados"), systemImage: "archivebox.fill")
+                        SettingsDoor(title: L("Arquivados"), symbol: "archivebox.fill",
+                                     tint: Color(red: 0.45, green: 0.52, blue: 0.68))
                     }
                     NavigationLink {
                         AdvancedSettingsView()
                     } label: {
-                        Label(L("Avançado"), systemImage: "gearshape.fill")
+                        SettingsDoor(title: L("Avançado"), symbol: "gearshape.fill",
+                                     tint: Color(red: 0.35, green: 0.42, blue: 0.58))
                     }
                 }
                 Section {
                     NavigationLink {
                         AboutSettingsView()
                     } label: {
-                        Label(L("Sobre"), systemImage: "info.circle.fill")
+                        SettingsDoor(title: L("Sobre"), symbol: "info.circle.fill", tint: Ink.blue)
                     }
                 }
             }
@@ -330,6 +334,27 @@ struct SettingsView: View {
             .background { SonhaBackground() }
             .navigationTitle(L("Ajustes"))
         }
+    }
+}
+
+/// Porta de categoria dos Ajustes (5.3): ícone branco em quadrado
+/// colorido, como nos Ajustes do iPhone — sério, mas com vida.
+struct SettingsDoor: View {
+    var title: String
+    var symbol: String
+    var tint: Color
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint.gradient,
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Text(title).fitLine(0.8)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(title)
     }
 }
 
@@ -375,7 +400,8 @@ struct StyleSettingsView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 52),
                                              spacing: 12)],
                           alignment: .leading, spacing: 12) {
-                    ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4"], id: \.self) { hex in
+                    ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4",
+                             "#5856D6", "#FF2D55", "#64D2FF", "#00C7A5"], id: \.self) { hex in
                         Button {
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                                 userAccent = hex
@@ -615,7 +641,7 @@ struct AboutSettingsView: View {
     var body: some View {
         List {
             Section {
-                Text("[Dream] 5.2.1")
+                Text("[Dream] 5.3")
                     .font(.system(size: 16, weight: .semibold))
                 Text(L("Só sonhos, no teu estilo."))
                     .font(.system(size: 14)).foregroundStyle(Ink.dim)
