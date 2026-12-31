@@ -163,8 +163,8 @@ struct SonhaBackground: View {
             Ink.bg
             RadialGradient(colors: [Ink.blue.opacity(0.28), .clear],
                            center: .topLeading, startRadius: 0, endRadius: 520)
-            RadialGradient(colors: [Ink.blue2.opacity(0.20), .clear],
-                           center: .bottomTrailing, startRadius: 0, endRadius: 560)
+            // 5.3.1: sem luz em baixo — a zona da tab bar fica
+            // exatamente da cor do fundo, sem faixa clara/branca.
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -172,59 +172,27 @@ struct SonhaBackground: View {
     }
 }
 
-/// Progresso-cofre: trilho fino com marcas gravadas a cada 10% e
-/// marcos mais altos a 25/50/75/100 — lê-se moeda a moeda, sem blobs.
-/// Vidro é só para controlos; isto é metal gravado, sério.
+/// Barra de progresso limpa (5.3.1, pedido do Pan): só o trilho e
+/// o preenchimento em gradiente — sem linhas/marcas dentro da barra
+/// e sem percentagens por baixo. A % principal vive ao lado dos valores.
 struct DreamProgress: View {
     var progress: Double
     var height: CGFloat = 4
-    var showMilestones: Bool = false
     var onDark: Bool = false
     private var clamped: Double { min(1, max(0, progress)) }
     var body: some View {
-        VStack(spacing: 5) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(onDark ? Color.white.opacity(0.18) : Ink.hair)
-                    Capsule().fill(Ink.gradient)
-                        .frame(width: max(0, geo.size.width * CGFloat(clamped)))
-                        .shadow(color: Ink.blue.opacity(0.55), radius: 6, y: 1)
-                    // marcas a cada 10%
-                    ForEach(1..<10, id: \.self) { i in
-                        Rectangle()
-                            .fill(clamped >= Double(i) / 10
-                                  ? (onDark ? Color.black.opacity(0.55) : Ink.bg.opacity(0.55))
-                                  : (onDark ? Color.white.opacity(0.4) : Ink.faint))
-                            .frame(width: 1, height: [25, 50, 75].contains(i * 10) ? height + 5 : height + 2)
-                            .offset(x: geo.size.width * CGFloat(i) / 10 - 0.5,
-                                    y: [25, 50, 75].contains(i * 10) ? -2.5 : -1)
-                    }
-                }
-            }
-            .frame(height: height)
-            if showMilestones {
-                HStack(spacing: 4) {
-                    milestone(25); Spacer(minLength: 4); milestone(50)
-                    Spacer(minLength: 4); milestone(75)
-                    Spacer(minLength: 4); milestone(100)
-                }
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(onDark ? Color.white.opacity(0.18) : Ink.hair)
+                Capsule().fill(Ink.gradient)
+                    .frame(width: max(0, geo.size.width * CGFloat(clamped)))
+                    .shadow(color: Ink.blue.opacity(0.55), radius: 6, y: 1)
             }
         }
+        .frame(height: height)
         .animation(.spring(response: 0.65, dampingFraction: 0.9), value: progress)
         .accessibilityElement()
         .accessibilityLabel(Lf("Progresso %d por cento", Int(clamped * 100)))
-    }
-    private func milestone(_ pct: Int) -> some View {
-        let reached = clamped * 100 >= Double(pct)
-        return HStack(spacing: 3) {
-            Image(systemName: reached ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 10, weight: .semibold))
-            Text("\(pct)%").font(.mono(11, reached ? .bold : .regular))
-        }
-        .fitLine(0.75)
-        .foregroundStyle(reached ? Ink.blue
-                                  : (onDark ? Color.white.opacity(0.45) : Ink.faint))
-        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: reached)
     }
 }
 

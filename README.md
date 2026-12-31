@@ -1,4 +1,4 @@
-# [Dream] 5.3 (build 16)
+# [Dream] 5.3.1 (build 17)
 
 Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
 (iOS 26, botão + circular via papel .search); vidro só em controlos
@@ -83,3 +83,11 @@ céu, menta — 10 no total), +4 ícones alternativos do app (Violet,
 Sunset, Mint, Sky) e portas dos Ajustes com ícone branco em quadrado
 colorido, como nos Ajustes do iPhone. Sem função nova, sem textos
 novos: só UI/ícones/temas, declutter da 5.2 intacto.
+
+5.3.1 — correções do Pan: barras de progresso limpas (sem linhas/
+marcas dentro da barra e sem percentagens 25/50/75/100 por baixo,
+em todas as telas e no cartão de partilha); no detalhe a foto já
+não é fundo nem fica fixa a seguir o scroll — é só o cabeçalho no
+topo, dentro do scroll, sem blur dela em baixo; e a zona atrás da
+tab bar fica exatamente da cor do fundo (sem faixa branca/clara:
+luz ambiente de baixo removida e fundo até às bordas no detalhe).

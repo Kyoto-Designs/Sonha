@@ -445,8 +445,8 @@ struct DreamRow: View {
 }
 
 // MARK: - Detalhe do sonho (5.2: declutter total)
-// Só o importante à vista: foto funde no fundo na metade de cima,
-// blur em baixo, janela com salvo/meta/progresso/% na fronteira,
+// Só o importante à vista: foto só no topo (cabeçalho do scroll,
+// nunca fundo), janela com salvo/meta/progresso/% logo abaixo,
 // botão azul largo "Adicionar" que expande em vidro transparente.
 // O resto (previsão, ritmo, preço, movimentos) vive noutras telas.
 
@@ -470,38 +470,16 @@ struct DreamDetailView: View {
                 let width = geo.size.width
                 let ratio = Ratio.scale(for: width)
                 let contentWidth = min(width, 560)
-                ZStack(alignment: .top) {
-                    // Fundo: foto na metade de cima a fundir-se,
-                    // a mesma foto desfocada em baixo até desaparecer.
-                    VStack(spacing: 0) {
+                // 5.3.1: a foto NÃO é fundo nem fica fixa a seguir o
+                // scroll — é só o cabeçalho no topo, dentro do scroll,
+                // e sai de cena quando a pessoa desce. Sem blur dela.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
                         DreamImage(dream: d)
-                            .frame(width: width,
-                                   height: min(400, max(300, width * 1.03)))
+                            .frame(width: contentWidth,
+                                   height: min(340, max(240, contentWidth * 0.78)))
                             .clipped()
-                        DreamImage(dream: d)
-                            .frame(width: width,
-                                   height: min(320, max(240, width * 0.82)))
-                            .clipped()
-                            .blur(radius: 55)
-                            .opacity(0.45)
-                        Spacer(minLength: 0)
-                    }
-                    .overlay {
-                        LinearGradient(
-                            stops: [.init(color: .clear, location: 0.30),
-                                    .init(color: Ink.bg.opacity(0.55), location: 0.52),
-                                    .init(color: Ink.bg, location: 0.78)],
-                            startPoint: .top, endPoint: .bottom)
-                    }
-                    .frame(width: width)
-                    .ignoresSafeArea(edges: .top)
-                    .accessibilityHidden(true)
-
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            // Nome + categoria sobre a foto, nada mais.
-                            VStack(alignment: .leading, spacing: 10) {
-                                Spacer(minLength: 210 * ratio)
+                            .overlay(alignment: .bottomLeading) {
                                 Label(L(d.category.rawValue), systemImage: d.category.symbol)
                                     .font(.system(size: Ratio.size(13, width: width),
                                                   weight: .semibold))
@@ -509,19 +487,21 @@ struct DreamDetailView: View {
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 12).padding(.vertical, 7)
                                     .glassSurface(radius: 999, tinted: true)
-                                Text(d.name)
-                                    .font(.system(size: Ratio.size(30, width: width),
-                                                  weight: .bold))
-                                    .foregroundStyle(Ink.text)
-                                    .lineLimit(2)
-                                    .minimumScaleFactor(0.75)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .shadow(color: Ink.bg.opacity(0.6), radius: 10, y: 2)
+                                    .padding(16)
                             }
+                            .accessibilityHidden(true)
+
+                        Text(d.name)
+                            .font(.system(size: Ratio.size(28, width: width),
+                                          weight: .bold))
+                            .foregroundStyle(Ink.text)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20)
 
-                            // Janela na fronteira foto/fundo:
+                            // Janela logo abaixo da foto:
                             // salvo · meta · progresso · %.
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(alignment: .firstTextBaseline) {
@@ -554,8 +534,7 @@ struct DreamDetailView: View {
                                                        value: d.progress)
                                     }
                                 }
-                                DreamProgress(progress: d.progress, height: 6,
-                                              showMilestones: true)
+                                DreamProgress(progress: d.progress, height: 6)
                             }
                             .padding(18)
                             .glassSurface(radius: 24)
@@ -591,9 +570,12 @@ struct DreamDetailView: View {
                     }
                     .scrollIndicators(.hidden)
                 }
-                .ignoresSafeArea(edges: .top)
+                // Fundo até às bordas, incluindo atrás da tab bar:
+                // sem faixa branca/clara em baixo (5.3.1).
+                .background {
+                    ZStack { Ink.bg; SonhaBackground() }
+                        .ignoresSafeArea()
                 }
-                .background { SonhaBackground() }
                 .navigationTitle(d.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

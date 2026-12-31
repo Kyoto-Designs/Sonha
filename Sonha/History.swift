@@ -367,7 +367,7 @@ struct DreamShareCard: View {
                     .font(.system(size: 16)).foregroundStyle(.white.opacity(0.7))
                     .monospacedDigit().fitLine(0.6).layoutPriority(1)
             }
-            DreamProgress(progress: dream.progress, height: 6, showMilestones: true, onDark: true)
+            DreamProgress(progress: dream.progress, height: 6, onDark: true)
             Text(dream.done ? L("Conquistado") : Lf("Faltam %@", Fmt.eur(dream.remaining)))
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
                 .monospacedDigit()
