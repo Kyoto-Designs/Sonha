@@ -123,7 +123,7 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .sensoryFeedback(.selection, trigger: tab)
         .sheet(isPresented: $creating) { CreateDreamView().environmentObject(store) }
         .task { await store.refreshConfig(); await store.refreshPrices() }
@@ -263,15 +263,17 @@ struct DreamsTotalHeader: View {
                     Text(L("Total guardado")).font(.system(size: 14)).foregroundStyle(Ink.dim)
                     CountUp(value: totalSaved) { Fmt.eur($0) }
                         .font(.system(size: 32, weight: .bold)).foregroundStyle(Ink.text)
+                        .fitLine(0.55)
                         .animation(.spring(response: 0.7, dampingFraction: 0.9),
                                    value: totalSaved)
                 }
-                Spacer()
+                Spacer(minLength: 12)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(L("Objetivo")).font(.system(size: 14)).foregroundStyle(Ink.dim)
+                        .fitLine(0.8)
                     Text(Fmt.eur(totalTarget))
                         .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                        .monospacedDigit()
+                        .monospacedDigit().fitLine(0.65)
                     if totalTarget > 0 {
                         Text("\(Int(totalSaved / totalTarget * 100))%")
                             .font(.mono(14, .bold)).foregroundStyle(Ink.blue)
@@ -401,13 +403,14 @@ struct DreamRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(dream.name)
                         .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                        .lineLimit(1)
+                        .fitLine(0.8).layoutPriority(1)
                     Spacer(minLength: 8)
                     if dream.done {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Ink.blue)
                     } else {
                         CountUp(value: dream.progress * 100) { "\(Int($0.rounded()))%" }
                             .font(.mono(16, .bold)).foregroundStyle(Ink.blue)
+                            .fitLine(0.8)
                             .animation(.spring(response: 0.7, dampingFraction: 0.9),
                                        value: dream.progress)
                     }
@@ -416,14 +419,16 @@ struct DreamRow: View {
                     Label(L(dream.category.rawValue), systemImage: dream.category.symbol)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Ink.blue)
+                        .fitLine(0.7)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Ink.surfaceTint, in: Capsule())
                     Text(Lf("%@ de %@", Fmt.eur(dream.saved), Fmt.eur(dream.target)))
                         .font(.system(size: 14)).foregroundStyle(Ink.dim).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .fitLine(0.65).layoutPriority(1)
                 }
                 DreamProgress(progress: dream.progress, height: 6)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
         .background(Ink.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -461,17 +466,21 @@ struct DreamDetailView: View {
     var body: some View {
         Group {
             if let d = dream {
+                GeometryReader { geo in
+                let width = geo.size.width
+                let ratio = Ratio.scale(for: width)
+                let contentWidth = min(width, 560)
                 ZStack(alignment: .top) {
                     // Fundo: foto na metade de cima a fundir-se,
                     // a mesma foto desfocada em baixo até desaparecer.
                     VStack(spacing: 0) {
                         DreamImage(dream: d)
-                            .frame(height: 400)
-                            .frame(maxWidth: .infinity)
+                            .frame(width: width,
+                                   height: min(400, max(300, width * 1.03)))
                             .clipped()
                         DreamImage(dream: d)
-                            .frame(height: 320)
-                            .frame(maxWidth: .infinity)
+                            .frame(width: width,
+                                   height: min(320, max(240, width * 0.82)))
                             .clipped()
                             .blur(radius: 55)
                             .opacity(0.45)
@@ -484,6 +493,7 @@ struct DreamDetailView: View {
                                     .init(color: Ink.bg, location: 0.78)],
                             startPoint: .top, endPoint: .bottom)
                     }
+                    .frame(width: width)
                     .ignoresSafeArea(edges: .top)
                     .accessibilityHidden(true)
 
@@ -491,16 +501,22 @@ struct DreamDetailView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             // Nome + categoria sobre a foto, nada mais.
                             VStack(alignment: .leading, spacing: 10) {
-                                Spacer(minLength: 210)
+                                Spacer(minLength: 210 * ratio)
                                 Label(L(d.category.rawValue), systemImage: d.category.symbol)
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: Ratio.size(13, width: width),
+                                                  weight: .semibold))
+                                    .fitLine(0.75)
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 12).padding(.vertical, 7)
                                     .glassSurface(radius: 999, tinted: true)
                                 Text(d.name)
-                                    .font(.system(size: 30, weight: .bold))
+                                    .font(.system(size: Ratio.size(30, width: width),
+                                                  weight: .bold))
                                     .foregroundStyle(Ink.text)
                                     .lineLimit(2)
+                                    .minimumScaleFactor(0.75)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     .shadow(color: Ink.bg.opacity(0.6), radius: 10, y: 2)
                             }
                             .padding(.horizontal, 20)
@@ -514,21 +530,25 @@ struct DreamDetailView: View {
                                             .font(.system(size: 13, weight: .medium))
                                             .foregroundStyle(Ink.dim)
                                         CountUp(value: d.saved) { Fmt.eur($0) }
-                                            .font(.mono(30, .bold))
+                                            .font(.mono(Ratio.size(30, width: width), .bold))
                                             .foregroundStyle(Ink.text)
+                                            .fitLine(0.55)
                                             .animation(.spring(response: 0.7, dampingFraction: 0.9),
                                                        value: d.saved)
                                     }
-                                    Spacer()
+                                    Spacer(minLength: 12)
                                     VStack(alignment: .trailing, spacing: 2) {
                                         Text(L("Objetivo"))
                                             .font(.system(size: 13, weight: .medium))
                                             .foregroundStyle(Ink.dim)
+                                            .fitLine(0.8)
                                         Text(Fmt.eur(d.target))
-                                            .font(.mono(18, .semibold))
+                                            .font(.mono(Ratio.size(18, width: width), .semibold))
                                             .foregroundStyle(Ink.text)
+                                            .fitLine(0.65)
                                         CountUp(value: d.progress * 100) { "\(Int($0.rounded()))%" }
-                                            .font(.mono(16, .bold))
+                                            .font(.mono(Ratio.size(16, width: width), .bold))
+                                            .fitLine(0.8)
                                             .foregroundStyle(Ink.blue)
                                             .animation(.spring(response: 0.7, dampingFraction: 0.9),
                                                        value: d.progress)
@@ -544,7 +564,7 @@ struct DreamDetailView: View {
                             // Adicionar: azul largo fechado; aberto vira
                             // janela Liquid Glass transparente maior.
                             if !d.done {
-                                addArea(d)
+                                addArea(d, width: width)
                                     .padding(.horizontal, 16)
                             }
 
@@ -566,8 +586,12 @@ struct DreamDetailView: View {
                             .padding(.horizontal, 16)
                             .padding(.bottom, 110)
                         }
+                        .frame(width: contentWidth)
+                        .frame(maxWidth: .infinity)
                     }
                     .scrollIndicators(.hidden)
+                }
+                .ignoresSafeArea(edges: .top)
                 }
                 .background { SonhaBackground() }
                 .navigationTitle(d.name)
@@ -635,14 +659,16 @@ struct DreamDetailView: View {
     }
 
     @ViewBuilder
-    private func addArea(_ d: Dream) -> some View {
+    private func addArea(_ d: Dream, width: CGFloat) -> some View {
         if showAdd {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text(L("Guardar"))
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: Ratio.size(17, width: width),
+                                      weight: .semibold))
                         .foregroundStyle(Ink.text)
-                    Spacer()
+                        .fitLine(0.8)
+                    Spacer(minLength: 12)
                     Button {
                         withAnimation(.spring(response: 0.45, dampingFraction: 0.88)) {
                             showAdd = false
@@ -666,7 +692,8 @@ struct DreamDetailView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                             }
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: Ratio.size(17, width: width),
+                                          weight: .semibold))
                             .foregroundStyle(v == 50 ? Color.white : Ink.text)
                             .frame(maxWidth: .infinity, minHeight: 52)
                             .glassSurface(radius: 16, tinted: v == 50)
@@ -678,9 +705,11 @@ struct DreamDetailView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text(L("Outro valor")).font(.system(size: 15)).foregroundStyle(Ink.text)
-                        Spacer()
+                            .fitLine(0.8)
+                        Spacer(minLength: 12)
                         Text(Fmt.eur(amount))
                             .font(.mono(17, .bold)).foregroundStyle(Ink.blue)
+                            .fitLine(0.7)
                             .contentTransition(.numericText())
                             .animation(.spring(response: 0.4, dampingFraction: 0.9), value: amount)
                     }
@@ -698,6 +727,7 @@ struct DreamDetailView: View {
                     .accessibilityHidden(true)
                     Text(previewText(d))
                         .font(.system(size: 13)).foregroundStyle(Ink.dim)
+                        .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity)
                     PrimaryButton(title: Lf("Guardar %@", Fmt.eur(amount))) { save(amount, d) }
                 }
@@ -715,7 +745,9 @@ struct DreamDetailView: View {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .bold))
                     Text(L("Adicionar"))
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: Ratio.size(17, width: width),
+                                      weight: .semibold))
+                        .fitLine(0.75)
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, minHeight: 56)
@@ -741,7 +773,8 @@ struct DreamDetailView: View {
             Text(title)
                 .font(.system(size: 16))
                 .foregroundStyle(Ink.text)
-            Spacer()
+                .fitLine(0.8).layoutPriority(1)
+            Spacer(minLength: 12)
             Image(systemName: "chevron.right")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Ink.faint)
@@ -904,6 +937,7 @@ struct RhythmView: View {
                         CountUp(value: store.totalSaved) { Fmt.eur($0) }
                             .font(.mono(34, .bold))
                             .foregroundStyle(Ink.text)
+                            .fitLine(0.55)
                             .animation(.spring(response: 0.7, dampingFraction: 0.9),
                                        value: store.totalSaved)
                         if store.totalTarget > 0 {
@@ -992,6 +1026,7 @@ struct RhythmWeeklyView: View {
                                 if pair.offset == lastWeeks.count - 1 && pair.element.1 > 0 {
                                     Text(Fmt.eur(pair.element.1)).font(.mono(11, .bold))
                                         .foregroundStyle(Ink.text)
+                                        .fitLine(0.7)
                                 }
                             }
                     }
@@ -1031,14 +1066,16 @@ struct RhythmDreamsView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text(d.name).font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Ink.text).lineLimit(1)
-                                Spacer()
+                                    .foregroundStyle(Ink.text)
+                                    .fitLine(0.8).layoutPriority(1)
+                                Spacer(minLength: 12)
                                 Text("\(Int(d.progress * 100))%")
                                     .font(.mono(15, .bold)).foregroundStyle(Ink.blue)
+                                    .fitLine(0.8)
                             }
                             DreamProgress(progress: d.progress)
                             Text(forecastLine(d)).font(.system(size: 13)).foregroundStyle(Ink.dim)
-                                .monospacedDigit()
+                                .monospacedDigit().fitLine(0.7)
                         }
                         .padding(.vertical, 3)
                     }
@@ -1087,7 +1124,7 @@ struct TutorialView: View {
     var body: some View {
         GeometryReader { geo in
             let target = targetRect(in: geo)
-            let bubbleWidth = min(348, geo.size.width - 36)
+            let bubbleWidth = max(0, min(348, geo.size.width - 36))
             let below = target.midY < geo.size.height * 0.45
             let bubbleY = below ? target.maxY + 18
                                 : max(70, target.minY - 238)
@@ -1112,6 +1149,7 @@ struct TutorialView: View {
                             .glassSurface(radius: 999, tinted: true)
                         Text(L(bubbles[step].title))
                             .font(.system(size: 19, weight: .bold))
+                            .fitLine(0.75).layoutPriority(1)
                     }
                     Text(L(bubbles[step].text))
                         .font(.system(size: 15)).foregroundStyle(Ink.dim)
@@ -1125,15 +1163,17 @@ struct TutorialView: View {
                                     .animation(.spring(response: 0.4, dampingFraction: 0.85), value: step)
                             }
                         }
-                        Spacer()
+                        Spacer(minLength: 8)
                         if step < bubbles.count - 1 {
                             Button(L("Saltar")) { finish() }
                                 .font(.system(size: 15, weight: .medium))
+                                .fitLine(0.8)
                                 .foregroundStyle(Ink.dim)
                                 .padding(.trailing, 14)
                         }
                         Button(step == bubbles.count - 1 ? L("Começar") : L("Seguinte")) { advance() }
                             .font(.system(size: 16, weight: .semibold))
+                            .fitLine(0.75)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 20).padding(.vertical, 11)
                             .glassSurface(radius: 999, tinted: true)
@@ -1222,7 +1262,9 @@ struct AppIconChoice: Identifiable {
 struct AppIconPicker: View {
     @AppStorage("sonha-app-icon") private var selected = ""
     var body: some View {
-        HStack(spacing: 14) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 52, maximum: 64),
+                                     spacing: 12)],
+                  alignment: .leading, spacing: 12) {
             ForEach(AppIconChoice.all) { choice in
                 Button {
                     selected = choice.name ?? ""
@@ -1236,7 +1278,7 @@ struct AppIconPicker: View {
                             Text("]").font(.system(size: 26, weight: .bold)).foregroundStyle(choice.bracket)
                         }
                     }
-                    .frame(width: 56, height: 56)
+                    .frame(width: 52, height: 52)
                     .overlay {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .stroke(selected == (choice.name ?? "") ? Ink.blue : Ink.hair,
@@ -1246,8 +1288,8 @@ struct AppIconPicker: View {
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel(L("Ícone do app"))
             }
-            Spacer()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { selected = UIApplication.shared.alternateIconName ?? "" }
     }
 }
@@ -1268,6 +1310,7 @@ struct IntroView: View {
                 }
                 .font(.system(size: 54, weight: .bold))
                 Text("[Dream]").font(.system(size: 40, weight: .bold)).foregroundStyle(Ink.text)
+                    .fitLine(0.7)
                 Text(L("Só sonhos, no teu estilo."))
                     .font(.system(size: 17)).foregroundStyle(Ink.dim)
                 VStack(alignment: .leading, spacing: 14) {

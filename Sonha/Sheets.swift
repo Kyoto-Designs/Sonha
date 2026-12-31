@@ -108,7 +108,7 @@ struct DreamFormView: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
-                            .frame(width: 110)
+                            .frame(minWidth: 64, idealWidth: 110, maxWidth: 110)
                             .focused($focus, equals: .price)
                         Text("€").foregroundStyle(Ink.dim)
                     }
@@ -119,7 +119,7 @@ struct DreamFormView: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
-                            .frame(width: 110)
+                            .frame(minWidth: 64, idealWidth: 110, maxWidth: 110)
                             .focused($focus, equals: .saved)
                         Text("€").foregroundStyle(Ink.dim)
                     }
@@ -162,7 +162,7 @@ struct DreamFormView: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .font(.mono(16))
-                            .frame(width: 80)
+                            .frame(minWidth: 56, idealWidth: 80, maxWidth: 80)
                             .focused($focus, equals: .weekly)
                         Text("€").foregroundStyle(Ink.dim)
                     }
@@ -356,12 +356,15 @@ struct StyleSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(glassRaw == GlassStyle.liquid.rawValue ? "Liquid Glass" : "Frosty Glass")
                             .font(.system(size: 15, weight: .semibold))
+                            .fitLine(0.75)
                         Text(glassRaw == GlassStyle.liquid.rawValue
                              ? L("Vidro que reage ao toque.")
                              : L("Vidro calmo, só desfocado."))
                             .font(.system(size: 13)).foregroundStyle(Ink.dim)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
+                    .layoutPriority(1)
+                    Spacer(minLength: 12)
                     Text("Aa").font(.system(size: 17, weight: .bold))
                         .frame(width: 52, height: 52)
                         .glassSurface(radius: 999, tinted: true)
@@ -369,7 +372,9 @@ struct StyleSettingsView: View {
                 .animation(.spring(response: 0.45, dampingFraction: 0.88), value: glassRaw)
             }
             Section(L("Cor de destaque")) {
-                HStack(spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 52),
+                                             spacing: 12)],
+                          alignment: .leading, spacing: 12) {
                     ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4"], id: \.self) { hex in
                         Button {
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
@@ -391,7 +396,6 @@ struct StyleSettingsView: View {
                         .buttonStyle(PressScaleStyle())
                         .accessibilityLabel(L("Cor de destaque"))
                     }
-                    Spacer()
                     ColorPicker("", selection: $customAccent, supportsOpacity: false)
                         .labelsHidden()
                         .onChange(of: customAccent) { _, c in userAccent = c.hexString }
@@ -447,14 +451,15 @@ struct ArchivedSettingsView: View {
                 Text(L("Nenhum sonho arquivado.")).foregroundStyle(Ink.dim)
             } else {
                 ForEach(archived) { d in
-                    HStack {
-                        Text(d.name).lineLimit(1)
-                        Spacer()
+                    HStack(spacing: 12) {
+                        Text(d.name).fitLine(0.75).layoutPriority(1)
+                        Spacer(minLength: 8)
                         Button(L("Restaurar")) {
                             var x = d; x.archived = false; store.updateDream(x)
                             store.show(Lf("Restaurado — %@", d.name))
                         }
                         .foregroundStyle(Ink.blue)
+                        .fitLine(0.8)
                     }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) { store.deleteDream(d.id) } label: {
@@ -610,7 +615,7 @@ struct AboutSettingsView: View {
     var body: some View {
         List {
             Section {
-                Text("[Dream] 5.2")
+                Text("[Dream] 5.2.1")
                     .font(.system(size: 16, weight: .semibold))
                 Text(L("Só sonhos, no teu estilo."))
                     .font(.system(size: 14)).foregroundStyle(Ink.dim)

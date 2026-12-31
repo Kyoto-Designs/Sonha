@@ -1,4 +1,4 @@
-# [Dream] 5.2 (build 14)
+# [Dream] 5.2.1 (build 15)
 
 Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
 (iOS 26, botão + circular via papel .search); vidro só em controlos
@@ -65,3 +65,12 @@ Previsão/ritmo/preço foram para Detalhes e os movimentos para a
 sua tela. Ajustes e Ritmo por categorias tipo Ajustes do iPhone:
 à vista só as portas (Estilo/Avisos/Arquivados/Avançado/Sobre e
 semana/cada sonho/histórico), o resto escondido nas suas telas.
+
+5.2.1 — responsividade (bug do screenshot do Pan): a foto do detalhe
+(scaledToFill sem largura contida) ditava uma largura maior que a
+tela e empurrava título, valores e botões para fora. Agora a foto
+vive num overlay contido (quem dita o tamanho é a moldura), há um
+ratio global a partir da largura real (base 390pt, mínimo 0.82) no
+detalhe, e auditoria em todas as telas: textos/valores com
+fitLine (encolhem em vez de empurrar), grelhas adaptativas para
+ícones/cores, campos flexíveis e teto de Dynamic Type xxLarge.

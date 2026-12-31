@@ -119,9 +119,11 @@ struct HistoryView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(L("Total neste extrato"))
                         .font(.system(size: 14)).foregroundStyle(Ink.dim)
-                    Spacer()
+                        .fitLine(0.75).layoutPriority(1)
+                    Spacer(minLength: 12)
                     CountUp(value: filteredTotal) { Fmt.eur($0) }
                         .font(.system(size: 20, weight: .bold)).foregroundStyle(Ink.text)
+                        .fitLine(0.6)
                         .animation(.spring(response: 0.6, dampingFraction: 0.9),
                                    value: filteredTotal)
                 }
@@ -174,12 +176,16 @@ struct HistoryView: View {
                     Text(Lf("%@ chegou a %d%%", mark.dreamName, mark.percent))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Ink.text)
+                        .fitLine(0.7)
                     Text(Fmt.date(mark.date))
                         .font(.system(size: 13)).foregroundStyle(Ink.faint)
+                        .fitLine(0.8)
                 }
-                Spacer()
+                .layoutPriority(1)
+                Spacer(minLength: 12)
                 Text("\(mark.percent)%")
                     .font(.mono(14, .bold)).foregroundStyle(Ink.blue)
+                    .fitLine(0.8)
             }
             .padding(.vertical, 2)
             .accessibilityElement()
@@ -194,7 +200,8 @@ struct HistoryView: View {
             Text(title)
                 .font(.system(size: 14, weight: filter == value ? .bold : .medium))
                 .foregroundStyle(filter == value ? .white : Ink.text)
-                .lineLimit(1)
+                .fitLine(0.8)
+                .frame(maxWidth: 180)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(filter == value ? Ink.blue : Ink.surface, in: Capsule())
         }
@@ -212,15 +219,18 @@ struct MovementRow: View {
                 .foregroundStyle(tx.amount < 0 ? Ink.dim : Ink.blue)
             VStack(alignment: .leading, spacing: 2) {
                 Text(tx.displayTitle)
-                    .font(.system(size: 15)).foregroundStyle(Ink.text).lineLimit(1)
+                    .font(.system(size: 15)).foregroundStyle(Ink.text)
+                    .fitLine(0.75)
                 Text(dreamName.map { "\($0) · \(Fmt.date(tx.date))" } ?? Fmt.date(tx.date))
-                    .font(.system(size: 13)).foregroundStyle(Ink.faint).lineLimit(1)
+                    .font(.system(size: 13)).foregroundStyle(Ink.faint)
+                    .fitLine(0.7)
             }
-            Spacer()
+            .layoutPriority(1)
+            Spacer(minLength: 12)
             Text(Fmt.signed(tx.amount))
                 .font(.mono(15, .semibold))
                 .foregroundStyle(tx.amount < 0 ? Ink.dim : Ink.blue)
-                .monospacedDigit()
+                .monospacedDigit().fitLine(0.65)
         }
         .padding(.vertical, 2)
         .accessibilityElement()
@@ -267,7 +277,7 @@ struct EditMovementView: View {
                             .multilineTextAlignment(.trailing)
                             .font(.mono(17, .bold))
                             .monospacedDigit()
-                            .frame(width: 120)
+                            .frame(minWidth: 72, idealWidth: 120, maxWidth: 120)
                             .focused($focused)
                         Text("€").foregroundStyle(Ink.dim)
                     }
@@ -348,13 +358,14 @@ struct DreamShareCard: View {
             Spacer()
             Text(dream.name)
                 .font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
-                .lineLimit(2)
+                .lineLimit(2).minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("\(Int((dream.progress * 100).rounded()))%")
                     .font(.mono(44, .bold)).foregroundStyle(Ink.blue)
                 Text(Lf("%@ de %@", Fmt.eur(dream.saved), Fmt.eur(dream.target)))
                     .font(.system(size: 16)).foregroundStyle(.white.opacity(0.7))
-                    .monospacedDigit()
+                    .monospacedDigit().fitLine(0.6).layoutPriority(1)
             }
             DreamProgress(progress: dream.progress, height: 6, showMilestones: true, onDark: true)
             Text(dream.done ? L("Conquistado") : Lf("Faltam %@", Fmt.eur(dream.remaining)))

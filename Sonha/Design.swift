@@ -88,6 +88,26 @@ extension View {
     }
 }
 
+/// Ratio responsivo global (5.2.1): tudo dimensiona a partir da
+/// largura real, base 390pt (iPhone 14). Em ecrãs estreitos encolhe
+/// até 0.82; nunca cresce acima de 1 — texto grande não salta fora.
+enum Ratio {
+    static let base: CGFloat = 390
+    static func scale(for width: CGFloat) -> CGFloat {
+        min(1, max(0.82, width / base))
+    }
+    static func size(_ value: CGFloat, width: CGFloat) -> CGFloat {
+        (value * scale(for: width)).rounded()
+    }
+}
+
+extension View {
+    /// Uma linha que encolhe em vez de empurrar o layout para fora.
+    func fitLine(_ minScale: CGFloat = 0.7) -> some View {
+        lineLimit(1).minimumScaleFactor(minScale)
+    }
+}
+
 extension Font {
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
@@ -111,11 +131,13 @@ struct InfoRow: View {
     var label: String
     var value: String
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
             Text(label).font(.system(size: 15)).foregroundStyle(Ink.dim)
-            Spacer()
+                .fitLine(0.8).layoutPriority(1)
+            Spacer(minLength: 8)
             Text(value).font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.text)
                 .monospacedDigit().multilineTextAlignment(.trailing)
+                .fitLine(0.65)
         }
         .accessibilityElement()
         .accessibilityLabel("\(label): \(value)")
@@ -172,9 +194,10 @@ struct DreamProgress: View {
             }
             .frame(height: height)
             if showMilestones {
-                HStack {
-                    milestone(25); Spacer(); milestone(50); Spacer()
-                    milestone(75); Spacer(); milestone(100)
+                HStack(spacing: 4) {
+                    milestone(25); Spacer(minLength: 4); milestone(50)
+                    Spacer(minLength: 4); milestone(75)
+                    Spacer(minLength: 4); milestone(100)
                 }
             }
         }
@@ -189,6 +212,7 @@ struct DreamProgress: View {
                 .font(.system(size: 10, weight: .semibold))
             Text("\(pct)%").font(.mono(11, reached ? .bold : .regular))
         }
+        .fitLine(0.75)
         .foregroundStyle(reached ? Ink.blue
                                   : (onDark ? Color.white.opacity(0.45) : Ink.faint))
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: reached)
@@ -199,16 +223,23 @@ struct DreamProgress: View {
 struct DreamImage: View {
     var dream: Dream
     var body: some View {
-        Group {
-            if let data = dream.imageData, let ui = UIImage(data: data) {
-                Image(uiImage: ui).resizable().scaledToFill()
-            } else if !dream.imageURL.isEmpty, let url = URL(string: dream.imageURL) {
-                AsyncImage(url: url) { phase in
-                    if let img = phase.image { img.resizable().scaledToFill() }
-                    else { placeholder }
-                }
-            } else { placeholder }
-        }
+        // 5.2.1: a foto vive num overlay sobre Color.clear — quem dita
+        // o tamanho é a moldura do pai, nunca os pixels da imagem.
+        // Antes, scaledToFill sem largura fixa empurrava a tela toda
+        // para fora (screenshot do Pan: título/valores cortados).
+        Color.clear
+            .overlay {
+                if let data = dream.imageData, let ui = UIImage(data: data) {
+                    Image(uiImage: ui).resizable().scaledToFill()
+                } else if !dream.imageURL.isEmpty, let url = URL(string: dream.imageURL) {
+                    AsyncImage(url: url) { phase in
+                        if let img = phase.image { img.resizable().scaledToFill() }
+                        else { placeholder }
+                    }
+                } else { placeholder }
+            }
+            .clipped()
+            .accessibilityHidden(true)
     }
     private var placeholder: some View {
         ZStack {
@@ -230,6 +261,7 @@ struct PriceEvidenceChip: View {
         Label(L("Preço da página da loja"), systemImage: "checkmark.circle.fill")
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(Ink.blue)
+            .fitLine(0.75)
     }
 }
 
@@ -242,15 +274,18 @@ struct ToastView: View {
         HStack(spacing: 12) {
             Circle().fill(Ink.blue).frame(width: 7, height: 7)
             Text(text).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.text)
-                .lineLimit(2).monospacedDigit()
+                .lineLimit(2).minimumScaleFactor(0.8).monospacedDigit()
+                .layoutPriority(1)
             if let undo {
                 Button(L("Desfazer")) { undo() }
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Ink.blue)
+                    .fitLine(0.8)
                     .buttonStyle(PressScaleStyle())
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
+        .frame(maxWidth: 520)
         .glassSurface(radius: 999)
         .padding(.horizontal, 20)
         .padding(.bottom, 92)
@@ -279,7 +314,9 @@ struct PrimaryButton: View {
             Text(title)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
+                .fitLine(0.75)
                 .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 15)
                 .background {
                     if enabled {
