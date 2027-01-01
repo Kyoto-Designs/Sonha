@@ -102,7 +102,9 @@ targets:
                     "IconViolet":((124,77,255),(255,255,255),(0,0,0)),
                     "IconSunset":((255,107,53),(255,255,255),(0,0,0)),
                     "IconMint":((0,0,0),(255,255,255),(0,199,158)),
-                    "IconSky":((100,210,255),(255,255,255),(13,26,89))}
+                    "IconSky":((100,210,255),(255,255,255),(13,26,89)),
+                    "IconGold":((184,134,11),(255,255,255),(0,0,0)),
+                    "IconMidnight":((11,16,38),(255,255,255),(100,210,255))}
           for vname,(bg,br,dot) in variants.items():
               vd=pathlib.Path(os.environ["SRCROOT"])/"Sonha"/"Assets.xcassets"/(vname+".appiconset")
               vd.mkdir(parents=True,exist_ok=True)
@@ -148,6 +150,8 @@ targets:
             IconSunset: {CFBundleIconFiles: [IconSunset], UIPrerenderedIcon: false}
             IconMint: {CFBundleIconFiles: [IconMint], UIPrerenderedIcon: false}
             IconSky: {CFBundleIconFiles: [IconSky], UIPrerenderedIcon: false}
+            IconGold: {CFBundleIconFiles: [IconGold], UIPrerenderedIcon: false}
+            IconMidnight: {CFBundleIconFiles: [IconMidnight], UIPrerenderedIcon: false}
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: ""
@@ -161,8 +165,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kyoto.sonha
-        MARKETING_VERSION: "5.3.1"
-        CURRENT_PROJECT_VERSION: "18"
+        MARKETING_VERSION: "5.4"
+        CURRENT_PROJECT_VERSION: "19"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -186,7 +190,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kyoto.sonha.widget
-        MARKETING_VERSION: "5.3.1"
-        CURRENT_PROJECT_VERSION: "18"
+        MARKETING_VERSION: "5.4"
+        CURRENT_PROJECT_VERSION: "19"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"

@@ -399,7 +399,7 @@ struct StyleSettingsView: View {
                                              spacing: 12)],
                           alignment: .leading, spacing: 12) {
                     ForEach(["#2979FF", "#7C4DFF", "#FF4081", "#00C853", "#FF9100", "#00B8D4",
-                             "#5856D6", "#FF2D55", "#64D2FF", "#00C7A5"], id: \.self) { hex in
+                             "#5856D6", "#FF2D55", "#64D2FF", "#00C7A5", "#FF3B30", "#B8860B"], id: \.self) { hex in
                         Button {
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                                 userAccent = hex
@@ -414,6 +414,12 @@ struct StyleSettingsView: View {
                                         Image(systemName: "checkmark")
                                             .font(.system(size: 14, weight: .bold))
                                             .foregroundStyle(.white)
+                                    }
+                                }
+                                .overlay {
+                                    if userAccent == hex {
+                                        Circle().stroke(Color.white.opacity(0.9), lineWidth: 2)
+                                            .frame(width: 30, height: 30)
                                     }
                                 }
                                 .scaleEffect(userAccent == hex ? 1.12 : 1)
@@ -636,7 +642,7 @@ struct AboutSettingsView: View {
     var body: some View {
         List {
             Section {
-                Text("[Dream] 5.3")
+                Text("[Dream] \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "5.4")")
                     .font(.system(size: 16, weight: .semibold))
                 Text(L("Só sonhos, no teu estilo."))
                     .font(.system(size: 14)).foregroundStyle(Ink.dim)

@@ -1,4 +1,4 @@
-# [Dream] 5.3.1 (build 18)
+# [Dream] 5.4 (build 19)
 
 Sério e mínimo, só sonhos. Tab bar nativa Liquid Glass da Apple intacta
 (iOS 26, botão + circular via papel .search); vidro só em controlos
@@ -98,3 +98,12 @@ depende da foto), um único botão voltar (o nativo), clipping do
 badge de categoria e da % na lista, chips do Histórico e grelhas
 do Estilo (cores/ícones) com folga, e termos unificados:
 Guardado (Saved) e Histórico (History) em todo o lado.
+
+5.4 — brilho discreto (rotina diária +0.1, 2027-01-01): barra de
+progresso continua limpa (sem marcas/%) mas ganha brilho de vidro
+no topo do preenchimento; foto-placeholder com disco de vidro atrás
+do símbolo da categoria; +2 cores de destaque (coral e ouro — 12 no
+total) com anel de seleção legível também em cor clara; +2 ícones
+alternativos (Gold e Midnight — 11 no total); e o Sobre já não fica
+preso numa versão escrita à mão (estava em 5.3): lê a versão real
+do app. Sem função nova, sem textos novos.

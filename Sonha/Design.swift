@@ -187,6 +187,13 @@ struct DreamProgress: View {
                 Capsule().fill(Ink.gradient)
                     .frame(width: max(0, geo.size.width * CGFloat(clamped)))
                     .shadow(color: Ink.blue.opacity(0.55), radius: 6, y: 1)
+                    .overlay(alignment: .top) {
+                        // 5.4: brilho de vidro só no topo do preenchimento;
+                        // a barra continua limpa, sem marcas nem %.
+                        Capsule().fill(Color.white.opacity(0.28))
+                            .frame(width: max(0, geo.size.width * CGFloat(clamped)),
+                                   height: max(1, height * 0.38))
+                    }
             }
         }
         .frame(height: height)
@@ -224,8 +231,11 @@ struct DreamImage: View {
                                     dream.category.tint.opacity(0.55)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             Image(systemName: dream.category.symbol)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.95))
+                .frame(width: 46, height: 46)
+                .background(Color.white.opacity(0.18), in: Circle())
+                .overlay { Circle().stroke(Color.white.opacity(0.35), lineWidth: 1) }
         }
     }
 }

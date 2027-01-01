@@ -1237,6 +1237,8 @@ struct AppIconChoice: Identifiable {
         .init(name: "IconSunset", bg: Color(red: 1, green: 0.42, blue: 0.21), bracket: .white, dot: .black),
         .init(name: "IconMint", bg: .black, bracket: .white, dot: Color(red: 0, green: 0.78, blue: 0.62)),
         .init(name: "IconSky", bg: Color(red: 0.39, green: 0.82, blue: 1), bracket: .white, dot: Color(red: 0.05, green: 0.1, blue: 0.35)),
+        .init(name: "IconGold", bg: Color(red: 0.72, green: 0.53, blue: 0.04), bracket: .white, dot: .black),
+        .init(name: "IconMidnight", bg: Color(red: 0.04, green: 0.06, blue: 0.15), bracket: .white, dot: Color(red: 0.39, green: 0.82, blue: 1)),
     ]
 }
 
